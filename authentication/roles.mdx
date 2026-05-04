@@ -1,0 +1,85 @@
+---
+title: "User roles and access control"
+description: "Tienda Sana Backend enforces two roles — CLIENTE and ADMIN — each with access to different API endpoints. Learn what each role can do."
+---
+
+Tienda Sana Backend uses Spring Security with method-level authorization (`@PreAuthorize`) to enforce role-based access control. Every authenticated user carries exactly one role in their JWT token: either `CLIENTE` or `ADMIN`. The role is evaluated on every request before the controller is reached.
+
+## Roles
+
+There are two roles in the system, defined in the `Rol` enum:
+
+| Role | Description |
+|---|---|
+| `CLIENTE` | A registered customer. Can browse public content, manage their own account, and place orders and reservations. |
+| `ADMIN` | An administrator. Has full access to product, table, and supplier management, and to analytics. |
+
+## Endpoint access by role
+
+| Endpoint prefix | Required role | Notes |
+|---|---|---|
+| `/api/public/**` | None | Open to all callers — no token required |
+| `/api/auth/**` | None | Registration, login, and password recovery — no token required |
+| `/api/account/**` | Any authenticated user | Profile and account-level actions |
+| `/api/cliente/**` | Any authenticated user | Cart, orders, and reservations |
+| `/api/admin/**` | `ADMIN` | Full management access — returns `403` for `CLIENTE` tokens |
+
+<Note>
+  Both `CLIENTE` and `ADMIN` tokens satisfy the `authenticated()` check on `/api/account/**` and `/api/cliente/**`. Only `/api/admin/**` is restricted to the `ADMIN` role specifically.
+</Note>
+
+## Public endpoints
+
+The following endpoints are accessible without any token:
+
+- `POST /api/auth/create-account` — register a new account
+- `POST /api/auth/login` — obtain a JWT token
+- `PUT /api/auth/validate-account` — activate an account with a verification code
+- `PUT /api/auth/send-recover/{email}` — request a password recovery code
+- `PUT /api/auth/change-password` — set a new password using a recovery code
+- `PUT /api/auth/resend-validation/{email}` — resend the account activation code
+- `GET /api/public/**` — public product and table browsing
+
+## CLIENTE capabilities
+
+A user with the `CLIENTE` role can:
+
+- View and update their own account profile (`/api/account/**`)
+- Browse products and restaurant tables (`/api/public/**`)
+- Manage their shopping cart and place product orders (`/api/cliente/**`)
+- Create and manage table reservations (`/api/cliente/**`)
+- Request AI-generated combo recommendations (`/api/cliente/**`)
+
+## ADMIN capabilities
+
+A user with the `ADMIN` role can do everything a `CLIENTE` can do, plus:
+
+- Create, update, and delete products (`/api/admin/**`)
+- Manage restaurant tables and their status (`/api/admin/**`)
+- Manage suppliers (`/api/admin/**`)
+- View inventory and product lot data (`/api/admin/**`)
+- Access sales and reservation analytics dashboards (`/api/admin/**`)
+
+<Warning>
+  Calling an `/api/admin/**` endpoint with a `CLIENTE` token returns `403 Forbidden`. Verify the role claim in your token before attempting admin operations.
+</Warning>
+
+## How the role is enforced
+
+The role is stored as the `rol` claim in the JWT payload and read by `TokenFilter` before each request. Spring Security maps it to a `GrantedAuthority` so that `.hasRole("ADMIN")` in `SecurityConfig` and `@PreAuthorize("hasRole('ADMIN')")` on individual controller methods both work correctly.
+
+```java
+// From SecurityConfig.java
+.requestMatchers("/api/admin/**").hasRole("ADMIN")
+```
+
+## Related pages
+
+<CardGroup cols={2}>
+  <Card title="Authentication overview" icon="lock" href="/authentication/overview">
+    How to register, activate, and log in
+  </Card>
+  <Card title="JWT token details" icon="key" href="/authentication/jwt">
+    Token structure and claims
+  </Card>
+</CardGroup>

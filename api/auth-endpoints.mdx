@@ -1,0 +1,286 @@
+---
+title: "Authentication API endpoints"
+description: "Reference for all /api/auth endpoints: register, activate, log in, recover password, and resend validation codes. No token required."
+---
+
+All `/api/auth` endpoints are public — no `Authorization` header is required. Every response is wrapped in a `MessageDTO` envelope with an `error` boolean and a `reply` field containing the actual payload.
+
+---
+
+## POST /api/auth/login
+
+Authenticate with an email and password. Returns a JWT bearer token on success.
+
+### Request body
+
+<ParamField body="email" type="string" required>
+  The account email address. Must be a valid email format.
+</ParamField>
+
+<ParamField body="contrasenia" type="string" required>
+  The account password. Must be between 7 and 20 characters.
+</ParamField>
+
+### Response
+
+<ResponseField name="error" type="boolean" required>
+  `false` on success, `true` if the request failed.
+</ResponseField>
+
+<ResponseField name="reply" type="object" required>
+  <Expandable title="TokenDTO properties">
+    <ResponseField name="token" type="string">
+      Signed JWT bearer token. Include this value in the `Authorization: Bearer <token>` header for all authenticated requests.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### Example
+
+```bash
+curl -X POST https://api.example.com/api/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{
+    "email": "ana@example.com",
+    "contrasenia": "secret123"
+  }'
+```
+
+```json
+{
+  "error": false,
+  "reply": {
+    "token": "eyJhbGciOiJIUzI1NiJ9..."
+  }
+}
+```
+
+---
+
+## POST /api/auth/create-account
+
+Register a new user account. The account is created in an inactive state and a 6-digit verification code is sent to the provided email address.
+
+### Request body
+
+<ParamField body="nombre" type="string" required>
+  Full name of the user. Maximum 50 characters.
+</ParamField>
+
+<ParamField body="telefono" type="string" required>
+  Phone number. Must be between 10 and 15 characters.
+</ParamField>
+
+<ParamField body="direccion" type="string" required>
+  Mailing or delivery address. Maximum 255 characters.
+</ParamField>
+
+<ParamField body="email" type="string" required>
+  Email address for the account. Must be a valid email format.
+</ParamField>
+
+<ParamField body="contrasenia" type="string" required>
+  Password. Must be between 7 and 20 characters.
+</ParamField>
+
+### Response
+
+<ResponseField name="error" type="boolean" required>
+  `false` on success.
+</ResponseField>
+
+<ResponseField name="reply" type="string">
+  The newly created account ID.
+</ResponseField>
+
+### Example
+
+```bash
+curl -X POST https://api.example.com/api/auth/create-account \
+  -H "Content-Type: application/json" \
+  -d '{
+    "nombre": "Ana García",
+    "telefono": "3001234567",
+    "direccion": "Calle 12 # 3-45, Armenia",
+    "email": "ana@example.com",
+    "contrasenia": "secret123"
+  }'
+```
+
+```json
+{
+  "error": false,
+  "reply": "64a3f1b2c8e4d90012345678"
+}
+```
+
+<Note>
+  After registration, the account is inactive until you call `PUT /api/auth/validate-account` with the verification code sent by email.
+</Note>
+
+---
+
+## PUT /api/auth/validate-account
+
+Activate an account using the 6-digit verification code sent during registration.
+
+### Request body
+
+<ParamField body="email" type="string" required>
+  The email address of the account to activate.
+</ParamField>
+
+<ParamField body="codigoVerificacionRegistro" type="string" required>
+  The 6-character verification code received by email.
+</ParamField>
+
+### Response
+
+<ResponseField name="error" type="boolean" required>
+  `false` on success.
+</ResponseField>
+
+<ResponseField name="reply" type="string">
+  The account ID of the now-active account.
+</ResponseField>
+
+### Example
+
+```bash
+curl -X PUT https://api.example.com/api/auth/validate-account \
+  -H "Content-Type: application/json" \
+  -d '{
+    "email": "ana@example.com",
+    "codigoVerificacionRegistro": "483921"
+  }'
+```
+
+```json
+{
+  "error": false,
+  "reply": "64a3f1b2c8e4d90012345678"
+}
+```
+
+---
+
+## PUT /api/auth/send-recover/{email}
+
+Send a password recovery code to the specified email address. Use this when a user has forgotten their password.
+
+### Path parameters
+
+<ParamField path="email" type="string" required>
+  The email address of the account for which to send the recovery code.
+</ParamField>
+
+### Response
+
+<ResponseField name="error" type="boolean" required>
+  `false` on success.
+</ResponseField>
+
+<ResponseField name="reply" type="string">
+  The account ID associated with the email.
+</ResponseField>
+
+### Example
+
+```bash
+curl -X PUT https://api.example.com/api/auth/send-recover/ana@example.com
+```
+
+```json
+{
+  "error": false,
+  "reply": "64a3f1b2c8e4d90012345678"
+}
+```
+
+---
+
+## PUT /api/auth/change-password
+
+Set a new password using the recovery code received by email. Requires the email address, the 6-digit recovery code, and the desired new password.
+
+### Request body
+
+<ParamField body="email" type="string" required>
+  The email address of the account.
+</ParamField>
+
+<ParamField body="nuevaContrasenia" type="string" required>
+  The new password. Must be between 7 and 20 characters.
+</ParamField>
+
+<ParamField body="codigoVerificacion" type="string" required>
+  The 6-character recovery code received by email.
+</ParamField>
+
+### Response
+
+<ResponseField name="error" type="boolean" required>
+  `false` on success.
+</ResponseField>
+
+<ResponseField name="reply" type="string">
+  The account ID after the password change.
+</ResponseField>
+
+### Example
+
+```bash
+curl -X PUT https://api.example.com/api/auth/change-password \
+  -H "Content-Type: application/json" \
+  -d '{
+    "email": "ana@example.com",
+    "nuevaContrasenia": "newSecret99",
+    "codigoVerificacion": "738291"
+  }'
+```
+
+```json
+{
+  "error": false,
+  "reply": "64a3f1b2c8e4d90012345678"
+}
+```
+
+<Warning>
+  Recovery codes are single-use and expire. If the code is no longer valid, request a new one by calling `PUT /api/auth/send-recover/{email}` again.
+</Warning>
+
+---
+
+## PUT /api/auth/resend-validation/{email}
+
+Resend the account activation code to the given email address. Use this if the original code expired before the user could activate their account.
+
+### Path parameters
+
+<ParamField path="email" type="string" required>
+  The email address of the inactive account.
+</ParamField>
+
+### Response
+
+<ResponseField name="error" type="boolean" required>
+  `false` on success.
+</ResponseField>
+
+<ResponseField name="reply" type="string">
+  The account ID associated with the email.
+</ResponseField>
+
+### Example
+
+```bash
+curl -X PUT https://api.example.com/api/auth/resend-validation/ana@example.com
+```
+
+```json
+{
+  "error": false,
+  "reply": "64a3f1b2c8e4d90012345678"
+}
+```

@@ -1,0 +1,82 @@
+---
+title: "Environment variables reference"
+description: "Complete reference for all environment variables used by Tienda Sana Backend, including MongoDB, Cloudinary, MercadoPago, SMTP, and AI."
+---
+
+Tienda Sana Backend reads configuration exclusively from environment variables. Every variable has a fallback default defined in `application.properties`, so the server starts without any configuration for local development — but production deployments must supply real credentials for integrations to work.
+
+<Warning>
+  Never commit real secrets to version control. Do not put API keys, passwords, or access tokens in `application.properties` or any tracked file. Set them as environment variables on your machine or in your hosting platform's secret manager.
+</Warning>
+
+## Sample local `.env`
+
+The following block shows a minimal set of variables for local development. Copy and adapt it to your environment.
+
+```bash
+MONGODB_URI=mongodb://localhost:27017/tienda_sana
+CLOUDINARY_CLOUD_NAME=your-cloud-name
+CLOUDINARY_API_KEY=your-api-key
+CLOUDINARY_API_SECRET=your-api-secret
+MERCADOPAGO_ACCESS_TOKEN=your-mp-access-token
+MERCADOPAGO_FRONTEND_BASE_URL=http://localhost:4200
+MERCADOPAGO_WEBHOOK_BASE_URL=http://localhost:8080
+SMTP_USERNAME=your-email@gmail.com
+SMTP_PASSWORD=your-app-password
+CORS_ALLOWED_ORIGINS=http://localhost:4200
+DEEPSEEK_API_KEY=your-deepseek-api-key
+```
+
+## Server
+
+| Variable | Default | Required | Description |
+|---|---|---|---|
+| `PORT` | `8080` | No | HTTP server port. Hosting platforms like Render inject this automatically. |
+
+## MongoDB
+
+| Variable | Default | Required | Description |
+|---|---|---|---|
+| `MONGODB_URI` | `mongodb://localhost:27017/tienda_sana` | No | MongoDB connection string. Use a MongoDB Atlas URI for cloud deployments. Also read by the `seedMongo` Gradle task. |
+
+## Cloudinary
+
+| Variable | Default | Required | Description |
+|---|---|---|---|
+| `CLOUDINARY_CLOUD_NAME` | _(empty)_ | Recommended | Your Cloudinary cloud name. |
+| `CLOUDINARY_API_KEY` | _(empty)_ | Recommended | Cloudinary API key for authenticating requests. |
+| `CLOUDINARY_API_SECRET` | _(empty)_ | For uploads | Cloudinary API secret used to sign server-side upload and transformation requests. |
+
+## MercadoPago
+
+| Variable | Default | Required | Description |
+|---|---|---|---|
+| `MERCADOPAGO_ACCESS_TOKEN` | _(empty)_ | For real payments | MercadoPago access token. Use a test token during development and a production token for live payments. |
+| `MERCADOPAGO_FRONTEND_BASE_URL` | `http://localhost:4200` | Recommended | Base URL of your frontend. Used to build callback and redirect URLs after checkout. |
+| `MERCADOPAGO_WEBHOOK_BASE_URL` | `http://localhost:8080` | For webhooks | Base URL of your backend, as seen by MercadoPago. Set this to your public domain or ngrok URL when testing webhooks locally. |
+
+## SMTP (email)
+
+| Variable | Default | Required | Description |
+|---|---|---|---|
+| `SMTP_HOST` | `smtp.gmail.com` | No | SMTP server hostname. |
+| `SMTP_PORT` | `587` | No | SMTP server port. |
+| `SMTP_USERNAME` | _(empty)_ | For email | SMTP authentication username, typically your full email address. |
+| `SMTP_PASSWORD` | _(empty)_ | For email | SMTP authentication password. For Gmail, use an [App Password](https://support.google.com/accounts/answer/185833) rather than your account password. |
+| `SMTP_TRANSPORT_STRATEGY` | `SMTP_TLS` | No | Simple Java Mail transport strategy. Valid values include `SMTP_TLS`, `SMTP_SSL`, and `SMTP`. |
+
+## CORS
+
+| Variable | Default | Required | Description |
+|---|---|---|---|
+| `CORS_ALLOWED_ORIGINS` | `http://localhost:4200` | Recommended | Comma-separated list of allowed CORS origins. Set this to your production frontend URL in deployed environments. |
+
+## DeepSeek AI
+
+| Variable | Default | Required | Description |
+|---|---|---|---|
+| `DEEPSEEK_ENABLED` | `true` | No | Set to `false` to disable AI-powered product recommendations entirely. |
+| `DEEPSEEK_API_KEY` | _(empty)_ | For AI recommendations | DeepSeek API key. Recommendations will not function without this in production. |
+| `DEEPSEEK_BASE_URL` | `https://api.deepseek.com` | No | Base URL for the DeepSeek API. |
+| `DEEPSEEK_MODEL` | `deepseek-chat` | No | Model name to use for recommendation requests. |
+| `DEEPSEEK_TIMEOUT_MS` | `12000` | No | Request timeout in milliseconds for DeepSeek API calls. |

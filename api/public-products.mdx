@@ -1,0 +1,351 @@
+---
+title: "Products API — public product endpoints"
+description: "Reference for public product endpoints: list, filter, get detail, list categories, and request AI combo recommendations. No authentication required."
+---
+
+These endpoints expose the product catalog to unauthenticated clients. You can list products with pagination, retrieve a single product's details, filter by name, category, or quantity, fetch available category types, and request AI-generated combo recommendations.
+
+All responses use the `MessageDTO<T>` envelope:
+
+```json
+{
+  "error": false,
+  "reply": { ... }
+}
+```
+
+When `error` is `true`, `reply` contains a string describing what went wrong.
+
+---
+
+## GET /api/public/productos/get-all/\{pagina\}
+
+Returns a paginated list of products visible to customers.
+
+### Path parameters
+
+<ParamField path="pagina" type="integer" required>
+  Zero-based page number. Pass `0` for the first page.
+</ParamField>
+
+### Response
+
+<ResponseField name="error" type="boolean">
+  Always `false` on success.
+</ResponseField>
+<ResponseField name="reply" type="object">
+  A `ListaProductosDTO` object.
+  <Expandable title="reply">
+    <ResponseField name="totalPaginas" type="integer">
+      Total number of pages available.
+    </ResponseField>
+    <ResponseField name="productos" type="array">
+      List of `ProductoItemDTO` objects.
+      <Expandable title="productos[]">
+        <ResponseField name="id" type="string">
+          Unique product identifier.
+        </ResponseField>
+        <ResponseField name="nombre" type="string">
+          Product name.
+        </ResponseField>
+        <ResponseField name="categoria" type="string">
+          Product category (e.g. `Frutas`, `Bebida`, `Cereales`).
+        </ResponseField>
+        <ResponseField name="imagen" type="string">
+          URL of the product image.
+        </ResponseField>
+        <ResponseField name="precioUnitario" type="number">
+          Unit price.
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### Example
+
+```bash
+curl -X GET "https://api.example.com/api/public/productos/get-all/0"
+```
+
+```json
+{
+  "error": false,
+  "reply": {
+    "totalPaginas": 5,
+    "productos": [
+      {
+        "id": "abc123",
+        "nombre": "Manzana Orgánica",
+        "categoria": "Frutas",
+        "imagen": "https://res.cloudinary.com/example/manzana.jpg",
+        "precioUnitario": 2500.0
+      }
+    ]
+  }
+}
+```
+
+---
+
+## GET /api/public/productos/get-info/\{id\}
+
+Returns the full detail of a single product.
+
+### Path parameters
+
+<ParamField path="id" type="string" required>
+  The product's unique identifier.
+</ParamField>
+
+### Response
+
+<ResponseField name="error" type="boolean">
+  Always `false` on success.
+</ResponseField>
+<ResponseField name="reply" type="object">
+  A `ProductoInfoDTO` object.
+  <Expandable title="reply">
+    <ResponseField name="id" type="string">
+      Unique product identifier.
+    </ResponseField>
+    <ResponseField name="nombre" type="string">
+      Product name.
+    </ResponseField>
+    <ResponseField name="categoria" type="string">
+      Product category.
+    </ResponseField>
+    <ResponseField name="descripcion" type="string">
+      Full product description.
+    </ResponseField>
+    <ResponseField name="imagen" type="string">
+      URL of the product image.
+    </ResponseField>
+    <ResponseField name="precioUnitario" type="number">
+      Unit price.
+    </ResponseField>
+    <ResponseField name="cantidad" type="integer">
+      Available stock quantity.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### Example
+
+```bash
+curl -X GET "https://api.example.com/api/public/productos/get-info/abc123"
+```
+
+```json
+{
+  "error": false,
+  "reply": {
+    "id": "abc123",
+    "nombre": "Manzana Orgánica",
+    "categoria": "Frutas",
+    "descripcion": "Manzana cultivada sin pesticidas, rica en fibra.",
+    "imagen": "https://res.cloudinary.com/example/manzana.jpg",
+    "precioUnitario": 2500.0,
+    "cantidad": 120
+  }
+}
+```
+
+---
+
+## POST /api/public/productos/filter-products
+
+Returns a filtered, paginated list of products. All fields are optional — omit any you don't want to filter on.
+
+### Request body
+
+<ParamField body="nombre" type="string">
+  Partial or full product name to search for.
+</ParamField>
+<ParamField body="cantidad" type="integer">
+  Minimum stock quantity to include.
+</ParamField>
+<ParamField body="categoria" type="string">
+  Category to filter by (e.g. `Frutas`, `Bebida`, `Cereales`). Must match a value returned by `GET /api/public/productos/get-types`.
+</ParamField>
+<ParamField body="pagina" type="integer" required>
+  Zero-based page number.
+</ParamField>
+
+### Response
+
+Same shape as `GET /api/public/productos/get-all/{pagina}`.
+
+### Example
+
+```bash
+curl -X POST "https://api.example.com/api/public/productos/filter-products" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "nombre": "manzana",
+    "cantidad": 0,
+    "categoria": "Frutas",
+    "pagina": 0
+  }'
+```
+
+```json
+{
+  "error": false,
+  "reply": {
+    "totalPaginas": 1,
+    "productos": [
+      {
+        "id": "abc123",
+        "nombre": "Manzana Orgánica",
+        "categoria": "Frutas",
+        "imagen": "https://res.cloudinary.com/example/manzana.jpg",
+        "precioUnitario": 2500.0
+      }
+    ]
+  }
+}
+```
+
+---
+
+## GET /api/public/productos/get-types
+
+Returns the list of available product category names. Use these values in the `categoria` field of filter requests.
+
+### Response
+
+<ResponseField name="error" type="boolean">
+  Always `false` on success.
+</ResponseField>
+<ResponseField name="reply" type="array of strings">
+  List of category names, for example `["Frutas", "Bebida", "Cereales", "Lacteos", "Té", "Panadería", "Frutos secos", "Otros"]`.
+</ResponseField>
+
+### Example
+
+```bash
+curl -X GET "https://api.example.com/api/public/productos/get-types"
+```
+
+```json
+{
+  "error": false,
+  "reply": ["Bebida", "Cereales", "Frutas", "Frutos secos", "Lacteos", "Panadería", "Té", "Otros"]
+}
+```
+
+---
+
+## POST /api/public/ai/recommendations
+
+Asks the AI service to generate healthy product combo recommendations based on the user's goal, dietary restrictions, budget, and time of day.
+
+<Note>
+  This endpoint calls an external AI service. Response times may be higher than other endpoints. The `origen` field in the response indicates which model or source produced the recommendations.
+</Note>
+
+### Request body
+
+<ParamField body="objetivo" type="string">
+  Health or dietary goal (e.g. `"bajar de peso"`, `"ganar masa muscular"`). Maximum 120 characters.
+</ParamField>
+<ParamField body="restriccion" type="string">
+  Dietary restrictions or allergies (e.g. `"sin gluten"`, `"vegano"`). Maximum 120 characters.
+</ParamField>
+<ParamField body="presupuestoMax" type="number">
+  Maximum budget in the store's currency. Must be `0.0` or greater.
+</ParamField>
+<ParamField body="momentoDia" type="string">
+  Time of day for the recommendation (e.g. `"desayuno"`, `"almuerzo"`, `"cena"`). Maximum 80 characters.
+</ParamField>
+
+### Response
+
+<ResponseField name="error" type="boolean">
+  Always `false` on success.
+</ResponseField>
+<ResponseField name="reply" type="object">
+  An `AiRecommendationResponseDTO` object.
+  <Expandable title="reply">
+    <ResponseField name="recomendaciones" type="array">
+      List of recommended combos.
+      <Expandable title="recomendaciones[]">
+        <ResponseField name="titulo" type="string">
+          Combo name or title.
+        </ResponseField>
+        <ResponseField name="razon" type="string">
+          Explanation of why this combo fits the request.
+        </ResponseField>
+        <ResponseField name="precioEstimado" type="number">
+          Estimated total price of the combo.
+        </ResponseField>
+        <ResponseField name="productos" type="array">
+          Products included in the combo.
+          <Expandable title="productos[]">
+            <ResponseField name="id" type="string">
+              Product identifier.
+            </ResponseField>
+            <ResponseField name="nombre" type="string">
+              Product name.
+            </ResponseField>
+            <ResponseField name="categoria" type="string">
+              Product category.
+            </ResponseField>
+            <ResponseField name="imagen" type="string">
+              Product image URL.
+            </ResponseField>
+            <ResponseField name="precioUnitario" type="number">
+              Unit price.
+            </ResponseField>
+          </Expandable>
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+    <ResponseField name="aviso" type="string">
+      Disclaimer or advisory text from the AI service.
+    </ResponseField>
+    <ResponseField name="origen" type="string">
+      Identifier of the AI model or source that generated the recommendations.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### Example
+
+```bash
+curl -X POST "https://api.example.com/api/public/ai/recommendations" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "objetivo": "bajar de peso",
+    "restriccion": "sin lactosa",
+    "presupuestoMax": 30000.0,
+    "momentoDia": "desayuno"
+  }'
+```
+
+```json
+{
+  "error": false,
+  "reply": {
+    "recomendaciones": [
+      {
+        "titulo": "Desayuno ligero sin lactosa",
+        "razon": "Alto en fibra y proteína vegetal, bajo en calorías.",
+        "precioEstimado": 18500.0,
+        "productos": [
+          {
+            "id": "abc123",
+            "nombre": "Manzana Orgánica",
+            "categoria": "Frutas",
+            "imagen": "https://res.cloudinary.com/example/manzana.jpg",
+            "precioUnitario": 2500.0
+          }
+        ]
+      }
+    ],
+    "aviso": "Sugerencias generadas por IA; verifica alergias e ingredientes antes de comprar.",
+    "origen": "deepseek"
+  }
+}
+```

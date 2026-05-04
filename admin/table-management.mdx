@@ -1,0 +1,171 @@
+---
+title: "Manage restaurant tables as an admin"
+description: "Add, update, and change the operational status of restaurant tables in Tienda Sana. Control table visibility and availability through admin-only API endpoints."
+---
+
+Admin table endpoints give you full control over restaurant table records — including their capacity, reservation pricing, duration, and whether they are visible to customers browsing the public catalog.
+
+<Warning>
+All endpoints on this page require `Authorization: Bearer <admin-token>` with the `ADMIN` role.
+</Warning>
+
+## Endpoints
+
+### List all tables
+
+```
+GET /api/admin/tables
+```
+
+Returns all restaurant tables regardless of their status or visibility setting.
+
+**Response**
+
+```json
+{
+  "error": false,
+  "data": [
+    {
+      "id": "65c3a...",
+      "nombre": "Mesa del jardín",
+      "estado": "DISPONIBLE",
+      "localidad": "Terraza exterior",
+      "precioReserva": 30000.0,
+      "capacidad": 4,
+      "duracionReservaMinutos": 90,
+      "imagen": "https://cdn.example.com/mesa-jardin.jpg",
+      "visibleToClient": true
+    }
+  ]
+}
+```
+
+### Create a table
+
+```
+POST /api/admin/tables
+```
+
+**Request body** (`RestaurantTableRequest`)
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `nombre` | string | Yes | Table display name (max 200 chars) |
+| `estado` | string | Yes | Current table status (e.g. `DISPONIBLE`) |
+| `localidad` | string | Yes | Location description (max 120 chars) |
+| `precioReserva` | number | Yes | Reservation price; must be ≥ 0 |
+| `capacidad` | integer | Yes | Number of seats; must be ≥ 1 |
+| `duracionReservaMinutos` | integer | Yes | Reservation slot duration in minutes; must be ≥ 30 |
+| `imagen` | string | Yes | Must be a valid `http(s)://` URL (max 2000 chars) |
+| `visibleToClient` | boolean | Yes | Whether the table appears in the public catalog |
+
+**Example**
+
+<Tabs>
+  <Tab title="curl">
+    ```bash
+    curl -X POST https://api.example.com/api/admin/tables \
+      -H "Authorization: Bearer <admin-token>" \
+      -H "Content-Type: application/json" \
+      -d '{
+        "nombre": "Mesa del jardín",
+        "estado": "DISPONIBLE",
+        "localidad": "Terraza exterior",
+        "precioReserva": 30000.0,
+        "capacidad": 4,
+        "duracionReservaMinutos": 90,
+        "imagen": "https://cdn.example.com/mesa-jardin.jpg",
+        "visibleToClient": true
+      }'
+    ```
+  </Tab>
+  <Tab title="Response">
+    ```json
+    {
+      "error": false,
+      "data": {
+        "id": "65c3a...",
+        "nombre": "Mesa del jardín",
+        "estado": "DISPONIBLE",
+        "localidad": "Terraza exterior",
+        "precioReserva": 30000.0,
+        "capacidad": 4,
+        "duracionReservaMinutos": 90,
+        "imagen": "https://cdn.example.com/mesa-jardin.jpg",
+        "visibleToClient": true
+      }
+    }
+    ```
+  </Tab>
+</Tabs>
+
+### Update a table
+
+```
+PUT /api/admin/tables/{id}
+```
+
+Replaces all fields of the table with the provided values. Uses the same `RestaurantTableRequest` body as the create endpoint.
+
+**Example**
+
+```bash
+curl -X PUT https://api.example.com/api/admin/tables/65c3a... \
+  -H "Authorization: Bearer <admin-token>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "nombre": "Mesa del jardín VIP",
+    "estado": "DISPONIBLE",
+    "localidad": "Terraza exterior sección A",
+    "precioReserva": 45000.0,
+    "capacidad": 6,
+    "duracionReservaMinutos": 120,
+    "imagen": "https://cdn.example.com/mesa-vip.jpg",
+    "visibleToClient": true
+  }'
+```
+
+### Patch table status
+
+```
+PATCH /api/admin/tables/{id}/status
+```
+
+Updates only the table's `estado` field without replacing the rest of the record. The request body is a `TableStatusPatchRequest`.
+
+**Request body** (`TableStatusPatchRequest`)
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `estado` | string | Yes | New status value to apply |
+
+**Example**
+
+<Tabs>
+  <Tab title="curl">
+    ```bash
+    curl -X PATCH https://api.example.com/api/admin/tables/65c3a.../status \
+      -H "Authorization: Bearer <admin-token>" \
+      -H "Content-Type: application/json" \
+      -d '{ "estado": "MANTENIMIENTO" }'
+    ```
+  </Tab>
+  <Tab title="Response">
+    ```json
+    {
+      "error": false,
+      "data": {
+        "id": "65c3a...",
+        "nombre": "Mesa del jardín",
+        "estado": "MANTENIMIENTO",
+        "localidad": "Terraza exterior",
+        "precioReserva": 30000.0,
+        "capacidad": 4,
+        "duracionReservaMinutos": 90,
+        "imagen": "https://cdn.example.com/mesa-jardin.jpg",
+        "visibleToClient": false
+      }
+    }
+    ```
+  </Tab>
+</Tabs>

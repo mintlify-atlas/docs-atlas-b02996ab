@@ -1,0 +1,582 @@
+---
+title: "Admin analytics API endpoints"
+description: "Reference for /api/admin/analytics endpoints to query KPIs, sales, reservations, and product and table performance. Requires ADMIN role."
+---
+
+The analytics endpoints provide aggregated business intelligence data for the Tienda Sana admin dashboard. Every endpoint accepts an optional date range via `from` and `to` query parameters. When omitted, the range defaults to the **last 30 days** ending today.
+
+<Warning>
+  All analytics endpoints require an `Authorization: Bearer <admin-token>` header where the token carries the `ADMIN` role. Requests with a missing, expired, or non-admin token receive `403 Forbidden`.
+</Warning>
+
+<Note>
+  Date parameters use the ISO-8601 date format `YYYY-MM-DD`. When `to` is omitted it defaults to today. When `from` is omitted it defaults to `to - 29 days`, giving a 30-day window.
+</Note>
+
+All responses use the standard envelope:
+
+```json
+{
+  "error": false,
+  "reply": <payload>
+}
+```
+
+---
+
+## GET /api/admin/analytics/dashboard
+
+Return a comprehensive overview of store performance for the given period, including KPI cards, daily sales series, top/bottom products, and recent activity.
+
+### Query parameters
+
+<ParamField query="from" type="string">
+  Start of the date range (inclusive). ISO-8601 date, e.g. `2025-07-01`. Defaults to `to - 29 days`.
+</ParamField>
+
+<ParamField query="to" type="string">
+  End of the date range (inclusive). ISO-8601 date, e.g. `2025-07-30`. Defaults to today.
+</ParamField>
+
+<ParamField query="comparePrevious" type="boolean">
+  Whether to compute trend percentages against the equivalent preceding period. Defaults to `true` when omitted. Pass `false` to suppress comparison data and reduce response size.
+</ParamField>
+
+### Response
+
+`reply` is a `DashboardOverviewDto` object.
+
+<ResponseField name="reply.from" type="string">
+  Effective start date used for the query.
+</ResponseField>
+
+<ResponseField name="reply.to" type="string">
+  Effective end date used for the query.
+</ResponseField>
+
+<ResponseField name="reply.kpis" type="array">
+  List of `KpiDto` summary cards (e.g. total revenue, total orders, total reservations).
+
+  <ResponseField name="reply.kpis[].id" type="string">
+    Machine-readable KPI identifier (e.g. `"total_revenue"`).
+  </ResponseField>
+
+  <ResponseField name="reply.kpis[].label" type="string">
+    Human-readable label for the KPI.
+  </ResponseField>
+
+  <ResponseField name="reply.kpis[].value" type="string">
+    Formatted display value of the KPI (e.g. `"$1,250,000"`).
+  </ResponseField>
+
+  <ResponseField name="reply.kpis[].trendPercent" type="number">
+    Percentage change vs. the previous period. `null` when comparison is disabled or unavailable.
+  </ResponseField>
+
+  <ResponseField name="reply.kpis[].hint" type="string">
+    Optional explanatory text shown as a tooltip.
+  </ResponseField>
+</ResponseField>
+
+<ResponseField name="reply.salesByDayCurrent" type="array">
+  Daily revenue series for the current period. Each element is a `SeriesPointDto` with `x` (date string) and `y` (numeric value).
+</ResponseField>
+
+<ResponseField name="reply.salesByDayPrevious" type="array">
+  Daily revenue series for the previous equivalent period (populated when `comparePrevious` is `true`).
+</ResponseField>
+
+<ResponseField name="reply.salesByWeekday" type="array">
+  Revenue breakdown by day-of-week. Each element is a `LabelValueDto` with `label` (e.g. `"Monday"`) and `value` (number).
+</ResponseField>
+
+<ResponseField name="reply.salesByHourSlot" type="array">
+  Revenue breakdown by hour-of-day slot. Each element is a `LabelValueDto`.
+</ResponseField>
+
+<ResponseField name="reply.topProducts" type="array">
+  Top-selling products. Each element is a `ProductRankDto`.
+</ResponseField>
+
+<ResponseField name="reply.bottomProducts" type="array">
+  Lowest-selling products. Each element is a `ProductRankDto`.
+</ResponseField>
+
+<ResponseField name="reply.reservationsByDay" type="array">
+  Count of reservations per day as `LabelValueDto` objects.
+</ResponseField>
+
+<ResponseField name="reply.reservationsByHourSlot" type="array">
+  Count of reservations per hour slot as `LabelValueDto` objects.
+</ResponseField>
+
+<ResponseField name="reply.recentActivity" type="array">
+  Latest sales and reservation events as `ActivityRowDto` objects.
+</ResponseField>
+
+```bash
+curl "https://api.example.com/api/admin/analytics/dashboard?from=2025-07-01&to=2025-07-31&comparePrevious=true" \
+  -H "Authorization: Bearer <admin-token>"
+```
+
+```json
+{
+  "error": false,
+  "reply": {
+    "from": "2025-07-01",
+    "to": "2025-07-31",
+    "kpis": [
+      {
+        "id": "total_revenue",
+        "label": "Ingresos totales",
+        "value": "$1,250,000",
+        "trendPercent": 12.5,
+        "hint": "Comparado con junio 2025"
+      }
+    ],
+    "salesByDayCurrent": [
+      { "x": "2025-07-01", "y": 40000 }
+    ],
+    "salesByDayPrevious": [
+      { "x": "2025-06-01", "y": 35000 }
+    ],
+    "salesByWeekday": [
+      { "label": "Saturday", "value": 210000 }
+    ],
+    "salesByHourSlot": [
+      { "label": "12:00-13:00", "value": 95000 }
+    ],
+    "topProducts": [],
+    "bottomProducts": [],
+    "reservationsByDay": [],
+    "reservationsByHourSlot": [],
+    "recentActivity": []
+  }
+}
+```
+
+---
+
+## GET /api/admin/analytics/sales
+
+Return sales analytics including KPIs, charts, and a paginated order table for the given period.
+
+### Query parameters
+
+<ParamField query="from" type="string">
+  Start date (ISO-8601). Defaults to `to - 29 days`.
+</ParamField>
+
+<ParamField query="to" type="string">
+  End date (ISO-8601). Defaults to today.
+</ParamField>
+
+<ParamField query="page" type="integer">
+  Zero-based page number for the orders table. Defaults to `0`.
+</ParamField>
+
+<ParamField query="size" type="integer">
+  Page size for the orders table. Defaults to `20`.
+</ParamField>
+
+<ParamField query="q" type="string">
+  Free-text search filter applied to order records (e.g. customer email).
+</ParamField>
+
+<ParamField query="paymentStatus" type="string">
+  Filter orders by payment status. Defaults to `ALL`. Other accepted values depend on the gateway (e.g. `APPROVED`, `DECLINED`, `PENDING`).
+</ParamField>
+
+### Response
+
+`reply` is a `SalesAnalyticsDto` object.
+
+<ResponseField name="reply.from" type="string">
+  Effective start date.
+</ResponseField>
+
+<ResponseField name="reply.to" type="string">
+  Effective end date.
+</ResponseField>
+
+<ResponseField name="reply.kpis" type="array">
+  Sales-specific KPI cards (e.g. total orders, average order value, refund rate). Same `KpiDto` shape as in the dashboard.
+</ResponseField>
+
+<ResponseField name="reply.salesByDayCurrent" type="array">
+  Daily revenue series for the current period.
+</ResponseField>
+
+<ResponseField name="reply.salesByDayPrevious" type="array">
+  Daily revenue series for the previous equivalent period.
+</ResponseField>
+
+<ResponseField name="reply.salesByCategory" type="array">
+  Revenue breakdown by product category as `LabelValueDto` objects.
+</ResponseField>
+
+<ResponseField name="reply.salesByProduct" type="array">
+  Revenue breakdown by individual product as `ProductRankDto` objects.
+</ResponseField>
+
+<ResponseField name="reply.salesByPaymentMethod" type="array">
+  Revenue breakdown by payment method as `LabelValueDto` objects.
+</ResponseField>
+
+<ResponseField name="reply.orders" type="object">
+  Paginated table of individual orders (`PagedTableDto<SalesOrderRowDto>`).
+
+  <ResponseField name="reply.orders.content" type="array">
+    Page of `SalesOrderRowDto` rows.
+
+    <ResponseField name="reply.orders.content[].id" type="string">
+      Order identifier.
+    </ResponseField>
+
+    <ResponseField name="reply.orders.content[].fecha" type="string">
+      ISO-8601 date-time when the order was placed.
+    </ResponseField>
+
+    <ResponseField name="reply.orders.content[].total" type="number">
+      Total value of the order.
+    </ResponseField>
+
+    <ResponseField name="reply.orders.content[].emailCliente" type="string">
+      Email address of the customer.
+    </ResponseField>
+
+    <ResponseField name="reply.orders.content[].paymentType" type="string">
+      Payment method used.
+    </ResponseField>
+
+    <ResponseField name="reply.orders.content[].estadoPago" type="string">
+      Payment status string from the gateway.
+    </ResponseField>
+
+    <ResponseField name="reply.orders.content[].paid" type="boolean">
+      `true` if the order has been successfully paid.
+    </ResponseField>
+  </ResponseField>
+</ResponseField>
+
+```bash
+curl "https://api.example.com/api/admin/analytics/sales?from=2025-07-01&to=2025-07-31&page=0&size=10&paymentStatus=APPROVED" \
+  -H "Authorization: Bearer <admin-token>"
+```
+
+```json
+{
+  "error": false,
+  "reply": {
+    "from": "2025-07-01",
+    "to": "2025-07-31",
+    "kpis": [],
+    "salesByDayCurrent": [],
+    "salesByDayPrevious": [],
+    "salesByCategory": [
+      { "label": "Desayunos", "value": 450000 }
+    ],
+    "salesByProduct": [],
+    "salesByPaymentMethod": [
+      { "label": "CARD", "value": 900000 }
+    ],
+    "orders": {
+      "content": [
+        {
+          "id": "venta_001",
+          "fecha": "2025-07-15T10:30:00",
+          "total": 37500.0,
+          "emailCliente": "maria@example.com",
+          "paymentType": "CARD",
+          "estadoPago": "APPROVED",
+          "paid": true
+        }
+      ]
+    }
+  }
+}
+```
+
+---
+
+## GET /api/admin/analytics/reservations
+
+Return reservation analytics including KPIs, daily distribution, occupancy metrics, and a paginated reservation table.
+
+### Query parameters
+
+<ParamField query="from" type="string">
+  Start date (ISO-8601). Defaults to `to - 29 days`.
+</ParamField>
+
+<ParamField query="to" type="string">
+  End date (ISO-8601). Defaults to today.
+</ParamField>
+
+<ParamField query="page" type="integer">
+  Zero-based page number for the reservations table. Defaults to `0`.
+</ParamField>
+
+<ParamField query="size" type="integer">
+  Page size for the reservations table. Defaults to `20`.
+</ParamField>
+
+<ParamField query="q" type="string">
+  Free-text search filter applied to reservation records.
+</ParamField>
+
+<ParamField query="estado" type="string">
+  Filter reservations by status (e.g. `"CONFIRMADA"`, `"CANCELADA"`, `"PENDIENTE"`). Omit to return all states.
+</ParamField>
+
+### Response
+
+`reply` is a `ReservationsAnalyticsDto` object.
+
+<ResponseField name="reply.from" type="string">
+  Effective start date.
+</ResponseField>
+
+<ResponseField name="reply.to" type="string">
+  Effective end date.
+</ResponseField>
+
+<ResponseField name="reply.kpis" type="array">
+  Reservation-specific KPI cards. Same `KpiDto` shape as in the dashboard.
+</ResponseField>
+
+<ResponseField name="reply.reservationsByDay" type="array">
+  Count of reservations per day as `LabelValueDto` objects.
+</ResponseField>
+
+<ResponseField name="reply.reservationsByHourSlot" type="array">
+  Count of reservations per hour slot as `LabelValueDto` objects.
+</ResponseField>
+
+<ResponseField name="reply.avgOccupationHours" type="number">
+  Average number of hours a table is occupied per reservation in the period.
+</ResponseField>
+
+<ResponseField name="reply.tableRotation" type="number">
+  Average number of reservations per table in the period.
+</ResponseField>
+
+<ResponseField name="reply.reservations" type="object">
+  Paginated table of reservation records (`PagedTableDto<ReservationRowDto>`).
+
+  <ResponseField name="reply.reservations.content[].id" type="string">
+    Reservation identifier.
+  </ResponseField>
+
+  <ResponseField name="reply.reservations.content[].fechaCreacion" type="string">
+    ISO-8601 date-time when the reservation was created.
+  </ResponseField>
+
+  <ResponseField name="reply.reservations.content[].fechaReserva" type="string">
+    ISO-8601 date-time of the reserved slot.
+  </ResponseField>
+
+  <ResponseField name="reply.reservations.content[].total" type="number">
+    Total cost of the reservation.
+  </ResponseField>
+
+  <ResponseField name="reply.reservations.content[].usuarioId" type="string">
+    Identifier (email) of the user who made the reservation.
+  </ResponseField>
+
+  <ResponseField name="reply.reservations.content[].estadoReserva" type="string">
+    Current reservation status.
+  </ResponseField>
+
+  <ResponseField name="reply.reservations.content[].paid" type="boolean">
+    `true` if the reservation has been paid.
+  </ResponseField>
+</ResponseField>
+
+```bash
+curl "https://api.example.com/api/admin/analytics/reservations?from=2025-07-01&to=2025-07-31&estado=CONFIRMADA" \
+  -H "Authorization: Bearer <admin-token>"
+```
+
+```json
+{
+  "error": false,
+  "reply": {
+    "from": "2025-07-01",
+    "to": "2025-07-31",
+    "kpis": [],
+    "reservationsByDay": [
+      { "label": "2025-07-15", "value": 5 }
+    ],
+    "reservationsByHourSlot": [
+      { "label": "19:00-20:00", "value": 8 }
+    ],
+    "avgOccupationHours": 1.5,
+    "tableRotation": 3.2,
+    "reservations": {
+      "content": [
+        {
+          "id": "reserva_xyz789",
+          "fechaCreacion": "2025-07-10T09:00:00",
+          "fechaReserva": "2025-07-15T19:30:00",
+          "total": 15000.0,
+          "usuarioId": "maria@example.com",
+          "estadoReserva": "CONFIRMADA",
+          "paid": true
+        }
+      ]
+    }
+  }
+}
+```
+
+---
+
+## GET /api/admin/analytics/product-performance
+
+Return a ranked list of products by units sold within the given date range.
+
+### Query parameters
+
+<ParamField query="from" type="string">
+  Start date (ISO-8601). Defaults to `to - 29 days`.
+</ParamField>
+
+<ParamField query="to" type="string">
+  End date (ISO-8601). Defaults to today.
+</ParamField>
+
+### Response
+
+`reply` is an array of `ProductPerformanceDto` objects, sorted by performance.
+
+<ResponseField name="reply[].productId" type="string">
+  Unique product identifier.
+</ResponseField>
+
+<ResponseField name="reply[].unitsSold" type="integer">
+  Total units sold in the period.
+</ResponseField>
+
+<ResponseField name="reply[].popularity" type="string">
+  Qualitative popularity tier (e.g. `"HIGH"`, `"MEDIUM"`, `"LOW"`).
+</ResponseField>
+
+```bash
+curl "https://api.example.com/api/admin/analytics/product-performance?from=2025-07-01&to=2025-07-31" \
+  -H "Authorization: Bearer <admin-token>"
+```
+
+```json
+{
+  "error": false,
+  "reply": [
+    {
+      "productId": "prod_01",
+      "unitsSold": 95,
+      "popularity": "HIGH"
+    },
+    {
+      "productId": "prod_02",
+      "unitsSold": 12,
+      "popularity": "LOW"
+    }
+  ]
+}
+```
+
+---
+
+## GET /api/admin/analytics/table-performance
+
+Return performance statistics for each restaurant table over the given date range.
+
+### Query parameters
+
+<ParamField query="from" type="string">
+  Start date (ISO-8601). Defaults to `to - 29 days`.
+</ParamField>
+
+<ParamField query="to" type="string">
+  End date (ISO-8601). Defaults to today.
+</ParamField>
+
+### Response
+
+`reply` is an array of `TablePerformanceDto` objects.
+
+<ResponseField name="reply[].tableId" type="string">
+  Unique table identifier.
+</ResponseField>
+
+<ResponseField name="reply[].tableName" type="string">
+  Display name of the table.
+</ResponseField>
+
+<ResponseField name="reply[].reservationsInPeriod" type="integer">
+  Number of completed reservations for this table in the period.
+</ResponseField>
+
+<ResponseField name="reply[].occupancyRatePercent" type="number">
+  Percentage of available time slots that were reserved in the period.
+</ResponseField>
+
+```bash
+curl "https://api.example.com/api/admin/analytics/table-performance?from=2025-07-01&to=2025-07-31" \
+  -H "Authorization: Bearer <admin-token>"
+```
+
+```json
+{
+  "error": false,
+  "reply": [
+    {
+      "tableId": "mesa_01",
+      "tableName": "Mesa del Jardín",
+      "reservationsInPeriod": 24,
+      "occupancyRatePercent": 77.4
+    }
+  ]
+}
+```
+
+---
+
+## POST /api/admin/sales/{ventaProductoId}/refund
+
+Initiate a refund for a product sale on behalf of the admin. Unlike the client-initiated refund, this endpoint bypasses ownership checks and can be applied to any order.
+
+### Path parameters
+
+<ParamField path="ventaProductoId" type="string" required>
+  ID of the product sale (order) to refund.
+</ParamField>
+
+### Response
+
+`reply` is a `string` describing the outcome of the refund request.
+
+<Note>
+  The refund is forwarded to the payment gateway. The final settled state is determined asynchronously by the gateway and reflected in subsequent analytics queries.
+</Note>
+
+```bash
+curl -X POST https://api.example.com/api/admin/sales/venta_001/refund \
+  -H "Authorization: Bearer <admin-token>"
+```
+
+```json
+{
+  "error": false,
+  "reply": "Reembolso solicitado exitosamente"
+}
+```
+
+If the order is in a state that does not allow a refund (e.g. already refunded, not yet paid), the server returns `400 Bad Request`:
+
+```json
+{
+  "error": true,
+  "reply": "El pago no está en un estado que permita reembolso"
+}
+```

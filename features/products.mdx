@@ -1,0 +1,223 @@
+---
+title: "Browse and filter the product catalog"
+description: "Tienda Sana Backend exposes paginated product listings, detail views, and filter endpoints for healthy food products by name, category, and stock quantity."
+---
+
+The product catalog is publicly accessible — no authentication required. Clients can list all available products with pagination, fetch detailed information for a single product, filter by name or category, and retrieve the list of valid product categories.
+
+## Product object
+
+Each product in the API has the following fields:
+
+| Field                | Type     | Description                                                                 |
+|----------------------|----------|-----------------------------------------------------------------------------|
+| `id`                 | `string` | Unique product identifier                                                   |
+| `nombre`             | `string` | Product name                                                                |
+| `descripcion`        | `string` | Product description                                                         |
+| `categoria`          | `string` | Product category (see [categories](#list-product-categories) below)        |
+| `estado`             | `string` | `"Disponible"` or `"Agotado"`                                               |
+| `cantidad`           | `integer`| Units currently in stock                                                    |
+| `imagen`             | `string` | Cloudinary image URL                                                        |
+| `precioUnitario`     | `float`  | Unit price                                                                  |
+| `calificacionPromedio` | `integer` | Average customer rating                                                  |
+
+### Product categories
+
+The `categoria` field is one of:
+
+`Bebida`, `Cereales`, `Frutas`, `Frutos secos`, `Lacteos`, `Panadería`, `Té`, `Otros`
+
+### Product status
+
+The `estado` field is one of:
+
+| Value        | Meaning                     |
+|--------------|-----------------------------|
+| `Disponible` | In stock and available      |
+| `Agotado`    | Out of stock                |
+
+### Images
+
+The `imagen` field holds a Cloudinary-hosted URL. You can use it directly in `<img>` tags or pass it to Cloudinary's transformation API to resize or convert the image on the fly.
+
+---
+
+## Endpoints
+
+### List products
+
+Returns a paginated list of products visible to clients.
+
+```
+GET /api/public/productos/get-all/{pagina}
+```
+
+**Path parameter:** `pagina` — zero-based page number.
+
+**No authentication required.**
+
+<CodeGroup>
+
+```bash cURL
+curl https://your-api.example.com/api/public/productos/get-all/0
+```
+
+```json Response
+{
+  "error": false,
+  "reply": {
+    "productos": [
+      {
+        "id": "abc123",
+        "nombre": "Granola artesanal",
+        "descripcion": "Mezcla de avena, miel y frutos secos tostados",
+        "categoria": "Cereales",
+        "estado": "Disponible",
+        "cantidad": 50,
+        "imagen": "https://res.cloudinary.com/demo/image/upload/granola.jpg",
+        "precioUnitario": 12500,
+        "calificacionPromedio": 4
+      }
+    ],
+    "totalPaginas": 3
+  }
+}
+```
+
+</CodeGroup>
+
+---
+
+### Get product detail
+
+Returns the full details for a single product by its ID.
+
+```
+GET /api/public/productos/get-info/{id}
+```
+
+**Path parameter:** `id` — the product's unique identifier.
+
+**No authentication required.**
+
+<CodeGroup>
+
+```bash cURL
+curl https://your-api.example.com/api/public/productos/get-info/abc123
+```
+
+```json Response
+{
+  "error": false,
+  "reply": {
+    "id": "abc123",
+    "nombre": "Granola artesanal",
+    "descripcion": "Mezcla de avena, miel y frutos secos tostados",
+    "categoria": "Cereales",
+    "estado": "Disponible",
+    "cantidad": 50,
+    "imagen": "https://res.cloudinary.com/demo/image/upload/granola.jpg",
+    "precioUnitario": 12500,
+    "calificacionPromedio": 4
+  }
+}
+```
+
+</CodeGroup>
+
+---
+
+### Filter products
+
+Searches the catalog by name, category, and/or page number.
+
+```
+POST /api/public/productos/filter-products
+```
+
+**No authentication required.**
+
+**Request body (`FiltroProductoDTO`):**
+
+| Field      | Type     | Description                                           |
+|------------|----------|-------------------------------------------------------|
+| `nombre`   | `string` | Partial product name to search (can be empty string)  |
+| `cantidad` | `integer`| Minimum stock quantity filter                         |
+| `categoria`| `string` | Category name to filter by (can be empty string)      |
+| `pagina`   | `integer`| Zero-based page number                                |
+
+<CodeGroup>
+
+```bash cURL
+curl -X POST https://your-api.example.com/api/public/productos/filter-products \
+  -H "Content-Type: application/json" \
+  -d '{
+    "nombre": "granola",
+    "cantidad": 0,
+    "categoria": "Cereales",
+    "pagina": 0
+  }'
+```
+
+```json Response
+{
+  "error": false,
+  "reply": {
+    "productos": [
+      {
+        "id": "abc123",
+        "nombre": "Granola artesanal",
+        "categoria": "Cereales",
+        "estado": "Disponible",
+        "cantidad": 50,
+        "imagen": "https://res.cloudinary.com/demo/image/upload/granola.jpg",
+        "precioUnitario": 12500,
+        "calificacionPromedio": 4
+      }
+    ],
+    "totalPaginas": 1
+  }
+}
+```
+
+</CodeGroup>
+
+---
+
+### List product categories
+
+Returns the list of valid category names.
+
+```
+GET /api/public/productos/get-types
+```
+
+**No authentication required.**
+
+<CodeGroup>
+
+```bash cURL
+curl https://your-api.example.com/api/public/productos/get-types
+```
+
+```json Response
+{
+  "error": false,
+  "reply": [
+    "Bebida",
+    "Cereales",
+    "Frutas",
+    "Frutos secos",
+    "Lacteos",
+    "Panadería",
+    "Té",
+    "Otros"
+  ]
+}
+```
+
+</CodeGroup>
+
+<Note>
+Use the values returned by this endpoint when filtering with `POST /api/public/productos/filter-products`. The matching is case-insensitive in the backend, but using the exact values returned here is recommended.
+</Note>

@@ -1,0 +1,289 @@
+---
+title: "Analytics and reporting dashboard"
+description: "Query sales KPIs, reservation stats, product and table performance metrics from the Tienda Sana admin analytics API. Requires ADMIN role JWT."
+---
+
+The analytics API gives administrators a detailed view of business performance. All endpoints accept optional `from` and `to` date parameters. When omitted, `to` defaults to today and `from` defaults to 30 days before `to`, giving you a rolling 30-day window by default.
+
+<Warning>
+All endpoints on this page require `Authorization: Bearer <admin-token>` with the `ADMIN` role.
+</Warning>
+
+<Note>
+Date parameters use ISO 8601 format: `YYYY-MM-DD`. When `comparePrevious` is omitted or `true`, the dashboard compares the selected period against the equivalent preceding period. Pass `comparePrevious=false` to skip the comparison.
+</Note>
+
+---
+
+## Dashboard overview
+
+```
+GET /api/admin/analytics/dashboard
+```
+
+Returns aggregate KPIs plus time-series and ranking data for both sales and reservations within the requested period.
+
+**Query parameters**
+
+| Parameter | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `from` | ISO date | No | 30 days before `to` | Start of the analysis window |
+| `to` | ISO date | No | Today | End of the analysis window |
+| `comparePrevious` | boolean | No | `true` | Include comparison against the prior equivalent period |
+
+**Response fields** (`DashboardOverviewDto`)
+
+| Field | Type | Description |
+|---|---|---|
+| `from` | date | Effective start date used |
+| `to` | date | Effective end date used |
+| `kpis` | `KpiDto[]` | Key performance indicators with trend percentages |
+| `salesByDayCurrent` | `SeriesPointDto[]` | Daily sales totals for the current period |
+| `salesByDayPrevious` | `SeriesPointDto[]` | Daily sales totals for the comparison period |
+| `salesByWeekday` | `LabelValueDto[]` | Sales aggregated by day of week |
+| `salesByHourSlot` | `LabelValueDto[]` | Sales aggregated by hour slot |
+| `topProducts` | `ProductRankDto[]` | Best-performing products |
+| `bottomProducts` | `ProductRankDto[]` | Lowest-performing products |
+| `reservationsByDay` | `LabelValueDto[]` | Reservation counts by day |
+| `reservationsByHourSlot` | `LabelValueDto[]` | Reservation counts by hour slot |
+| `recentActivity` | `ActivityRowDto[]` | Latest orders and reservations |
+
+Each `KpiDto` contains:
+
+| Field | Type | Description |
+|---|---|---|
+| `id` | string | Machine-readable KPI identifier |
+| `label` | string | Human-readable label |
+| `value` | string | Formatted display value |
+| `trendPercent` | number \| null | Percentage change vs prior period; `null` when not applicable |
+| `hint` | string | Contextual explanation |
+
+**Example**
+
+<Tabs>
+  <Tab title="curl">
+    ```bash
+    curl "https://api.example.com/api/admin/analytics/dashboard?from=2025-04-01&to=2025-04-30&comparePrevious=true" \
+      -H "Authorization: Bearer <admin-token>"
+    ```
+  </Tab>
+  <Tab title="Response (abbreviated)">
+    ```json
+    {
+      "error": false,
+      "data": {
+        "from": "2025-04-01",
+        "to": "2025-04-30",
+        "kpis": [
+          {
+            "id": "totalRevenue",
+            "label": "Ingresos totales",
+            "value": "$1,250,000",
+            "trendPercent": 12.5,
+            "hint": "Comparado con el periodo anterior"
+          }
+        ],
+        "salesByDayCurrent": [ { "date": "2025-04-01", "value": 45000.0 } ],
+        "topProducts": [ { "productId": "64a1f...", "units": 80, "rank": 1 } ],
+        "recentActivity": [
+          {
+            "id": "77e5c...",
+            "fecha": "2025-04-30T14:22:00",
+            "total": 25000.0,
+            "tipo": "VENTA",
+            "estado": "PAGADO",
+            "drillRoute": "/api/admin/sales/77e5c..."
+          }
+        ]
+      }
+    }
+    ```
+  </Tab>
+</Tabs>
+
+---
+
+## Sales analytics
+
+```
+GET /api/admin/analytics/sales
+```
+
+Returns sales KPIs, daily trend series, category breakdowns, and a paginated list of individual orders.
+
+**Query parameters**
+
+| Parameter | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `from` | ISO date | No | 30 days before `to` | |
+| `to` | ISO date | No | Today | |
+| `page` | integer | No | `0` | Zero-based page index |
+| `size` | integer | No | `20` | Page size |
+| `q` | string | No | — | Free-text search on orders |
+| `paymentStatus` | string | No | `ALL` | Filter orders by payment status |
+
+**Response fields** (`SalesAnalyticsDto`)
+
+| Field | Type | Description |
+|---|---|---|
+| `from` / `to` | date | Effective date range |
+| `kpis` | `KpiDto[]` | Sales KPIs with trend |
+| `salesByDayCurrent` | `SeriesPointDto[]` | Daily totals for current period |
+| `salesByDayPrevious` | `SeriesPointDto[]` | Daily totals for comparison period |
+| `salesByCategory` | `LabelValueDto[]` | Revenue split by product category |
+| `salesByProduct` | `ProductRankDto[]` | Revenue ranked by product |
+| `salesByPaymentMethod` | `LabelValueDto[]` | Revenue split by payment method |
+| `orders` | `PagedTableDto<SalesOrderRowDto>` | Paginated order list |
+
+Each `SalesOrderRowDto` row contains:
+
+| Field | Type | Description |
+|---|---|---|
+| `id` | string | Order ID |
+| `fecha` | datetime | Order timestamp |
+| `total` | number | Order total |
+| `emailCliente` | string | Customer email |
+| `paymentType` | string | Payment method used |
+| `estadoPago` | string | Payment status |
+| `paid` | boolean | Whether the order has been paid |
+
+**Example**
+
+```bash
+curl "https://api.example.com/api/admin/analytics/sales?from=2025-04-01&to=2025-04-30&paymentStatus=PAGADO&page=0&size=20" \
+  -H "Authorization: Bearer <admin-token>"
+```
+
+---
+
+## Reservation analytics
+
+```
+GET /api/admin/analytics/reservations
+```
+
+Returns reservation KPIs, daily and hourly distribution, occupancy averages, and a paginated reservation list.
+
+**Query parameters**
+
+| Parameter | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `from` | ISO date | No | 30 days before `to` | |
+| `to` | ISO date | No | Today | |
+| `page` | integer | No | `0` | Zero-based page index |
+| `size` | integer | No | `20` | Page size |
+| `q` | string | No | — | Free-text search on reservations |
+| `estado` | string | No | — | Filter by reservation status |
+
+**Response fields** (`ReservationsAnalyticsDto`)
+
+| Field | Type | Description |
+|---|---|---|
+| `from` / `to` | date | Effective date range |
+| `kpis` | `KpiDto[]` | Reservation KPIs with trend |
+| `reservationsByDay` | `LabelValueDto[]` | Counts by day |
+| `reservationsByHourSlot` | `LabelValueDto[]` | Counts by hour slot |
+| `avgOccupationHours` | number | Average table occupation in hours |
+| `tableRotation` | number | Average number of reservations per table |
+| `reservations` | `PagedTableDto<ReservationRowDto>` | Paginated reservation list |
+
+Each `ReservationRowDto` row contains:
+
+| Field | Type | Description |
+|---|---|---|
+| `id` | string | Reservation ID |
+| `fechaCreacion` | datetime | When the reservation was created |
+| `fechaReserva` | datetime | The actual reservation date/time |
+| `total` | number | Reservation total |
+| `usuarioId` | string | ID of the customer |
+| `estadoReserva` | string | Current reservation status |
+| `paid` | boolean | Whether the reservation has been paid |
+
+**Example**
+
+```bash
+curl "https://api.example.com/api/admin/analytics/reservations?from=2025-04-01&to=2025-04-30&estado=CONFIRMADA" \
+  -H "Authorization: Bearer <admin-token>"
+```
+
+---
+
+## Product performance
+
+```
+GET /api/admin/analytics/product-performance
+```
+
+Returns a list of products with units sold and a popularity rating for the requested period.
+
+**Query parameters**: `from`, `to` (same defaults as other analytics endpoints)
+
+**Response** — array of `ProductPerformanceDto`:
+
+| Field | Type | Description |
+|---|---|---|
+| `productId` | string | Product ID |
+| `unitsSold` | integer | Total units sold in the period |
+| `popularity` | string | Popularity classification |
+
+**Example**
+
+```bash
+curl "https://api.example.com/api/admin/analytics/product-performance?from=2025-04-01&to=2025-04-30" \
+  -H "Authorization: Bearer <admin-token>"
+```
+
+---
+
+## Table performance
+
+```
+GET /api/admin/analytics/table-performance
+```
+
+Returns reservation and occupancy statistics per table for the requested period.
+
+**Query parameters**: `from`, `to` (same defaults as other analytics endpoints)
+
+**Response** — array of `TablePerformanceDto`:
+
+| Field | Type | Description |
+|---|---|---|
+| `tableId` | string | Table ID |
+| `tableName` | string | Table display name |
+| `reservationsInPeriod` | integer | Total reservations in the period |
+| `occupancyRatePercent` | number | Occupancy rate as a percentage |
+
+**Example**
+
+```bash
+curl "https://api.example.com/api/admin/analytics/table-performance?from=2025-04-01&to=2025-04-30" \
+  -H "Authorization: Bearer <admin-token>"
+```
+
+---
+
+## Admin refund
+
+```
+POST /api/admin/sales/{ventaProductoId}/refund
+```
+
+Initiates a refund for a product sale on behalf of the admin, bypassing the customer-initiated refund flow.
+
+**Path parameter**
+
+| Parameter | Type | Description |
+|---|---|---|
+| `ventaProductoId` | string | ID of the product sale to refund |
+
+**Response**
+
+On success, returns a confirmation message string. On failure, returns `400 Bad Request` with the error message, or `500 Internal Server Error` if an unexpected error occurs.
+
+**Example**
+
+```bash
+curl -X POST https://api.example.com/api/admin/sales/77e5c.../refund \
+  -H "Authorization: Bearer <admin-token>"
+```

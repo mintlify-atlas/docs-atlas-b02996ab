@@ -1,0 +1,254 @@
+---
+title: "Shopping cart: add items and check out"
+description: "Use the Tienda Sana shopping cart to add, edit, and remove healthy food products, then convert the cart into a MercadoPago-paid product order."
+---
+
+The shopping cart lets authenticated clients build an order incrementally. Once satisfied, the client converts the cart into a `VentaProducto` (order) and proceeds to payment. All cart and order endpoints require a `JWT Bearer` token.
+
+## Cart lifecycle
+
+<Steps>
+  <Step title="Add products to the cart">
+    Use `PUT /api/cliente/carrito/add-item` to add a product and quantity.
+  </Step>
+  <Step title="Edit or remove items">
+    Adjust quantities with `PUT /api/cliente/carrito/edit-item` or remove individual items with `DELETE /api/cliente/carrito/delete-item`.
+  </Step>
+  <Step title="Review the cart">
+    Fetch all current items with `GET /api/cliente/carrito/get-items/{emailUsuario}`.
+  </Step>
+  <Step title="Create an order">
+    Convert the cart into an order with `POST /api/cliente/venta/create`. This returns an order ID.
+  </Step>
+  <Step title="Pay">
+    Pass the order ID to `POST /api/cliente/venta/make-payment/{ventaProductoId}` to generate a MercadoPago payment URL. See [Process payments with MercadoPago](/features/payments) for the full payment flow.
+  </Step>
+</Steps>
+
+---
+
+## Endpoints
+
+All endpoints in this section require an `Authorization: Bearer <token>` header.
+
+### Add item to cart
+
+Adds a product to the user's cart, or increases the quantity if it already exists.
+
+```
+PUT /api/cliente/carrito/add-item
+```
+
+**Request body (`AgregarDetalleCarritoDTO`):**
+
+| Field       | Type     | Constraints        | Description                        |
+|-------------|----------|--------------------|------------------------------------|
+| `idUsuario` | `string` | required, non-blank| User ID (typically the user's email)|
+| `idProducto`| `string` | required, non-blank| Product ID to add                  |
+| `cantidad`  | `integer`| minimum 1          | Number of units to add             |
+
+<CodeGroup>
+
+```bash cURL
+curl -X PUT https://your-api.example.com/api/cliente/carrito/add-item \
+  -H "Authorization: Bearer <token>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "idUsuario": "usuario@correo.com",
+    "idProducto": "abc123",
+    "cantidad": 2
+  }'
+```
+
+```json Response
+{
+  "error": false,
+  "reply": "carrito-id-xyz"
+}
+```
+
+</CodeGroup>
+
+---
+
+### Edit item in cart
+
+Updates the quantity for an existing item in the cart.
+
+```
+PUT /api/cliente/carrito/edit-item
+```
+
+**Request body (`EditarDetalleCarritoDTO`):**
+
+| Field       | Type     | Constraints        | Description                              |
+|-------------|----------|--------------------|------------------------------------------|
+| `idUsuario` | `string` | required, non-blank| User ID                                  |
+| `idProducto`| `string` | required, non-blank| Product ID of the item to edit           |
+| `cantidad`  | `integer`| minimum 1          | New quantity (replaces the current value)|
+
+<CodeGroup>
+
+```bash cURL
+curl -X PUT https://your-api.example.com/api/cliente/carrito/edit-item \
+  -H "Authorization: Bearer <token>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "idUsuario": "usuario@correo.com",
+    "idProducto": "abc123",
+    "cantidad": 5
+  }'
+```
+
+```json Response
+{
+  "error": false,
+  "reply": "carrito-id-xyz"
+}
+```
+
+</CodeGroup>
+
+---
+
+### Remove item from cart
+
+Removes a single product from the user's cart.
+
+```
+DELETE /api/cliente/carrito/delete-item
+```
+
+**Request body (`BorrarDetalleCarritoDTO`):**
+
+| Field       | Type     | Constraints        | Description                    |
+|-------------|----------|--------------------|--------------------------------|
+| `idUsuario` | `string` | required, non-blank| User ID                        |
+| `idProducto`| `string` | required, non-blank| Product ID of the item to remove|
+
+<CodeGroup>
+
+```bash cURL
+curl -X DELETE https://your-api.example.com/api/cliente/carrito/delete-item \
+  -H "Authorization: Bearer <token>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "idUsuario": "usuario@correo.com",
+    "idProducto": "abc123"
+  }'
+```
+
+```json Response
+{
+  "error": false,
+  "reply": "carrito-id-xyz"
+}
+```
+
+</CodeGroup>
+
+---
+
+### Clear all items
+
+Removes every item from the authenticated user's cart.
+
+```
+DELETE /api/cliente/carrito/clear-all-items
+```
+
+No request body is required. The user identity is read from the JWT token.
+
+<CodeGroup>
+
+```bash cURL
+curl -X DELETE https://your-api.example.com/api/cliente/carrito/clear-all-items \
+  -H "Authorization: Bearer <token>"
+```
+
+```json Response
+{
+  "error": false,
+  "reply": "Todos los items del carrito han sido eliminados."
+}
+```
+
+</CodeGroup>
+
+---
+
+### Get cart items
+
+Returns the list of items currently in the cart for the specified user.
+
+```
+GET /api/cliente/carrito/get-items/{emailUsuario}
+```
+
+**Path parameter:** `emailUsuario` — the email of the user whose cart to retrieve. The server validates that this matches the authenticated user in the JWT token.
+
+<CodeGroup>
+
+```bash cURL
+curl https://your-api.example.com/api/cliente/carrito/get-items/usuario@correo.com \
+  -H "Authorization: Bearer <token>"
+```
+
+```json Response
+{
+  "error": false,
+  "reply": [
+    {
+      "idProducto": "abc123",
+      "nombre": "Granola artesanal",
+      "imagen": "https://res.cloudinary.com/demo/image/upload/granola.jpg",
+      "precioUnitario": 12500,
+      "cantidad": 2
+    }
+  ]
+}
+```
+
+</CodeGroup>
+
+---
+
+### Create an order from the cart
+
+Converts the cart's current items into a `VentaProducto` (product order). The cart items for the user are used to build the order. An optional promotion code can be applied.
+
+```
+POST /api/cliente/venta/create
+```
+
+**Request body (`CrearVentaProductoDTO`):**
+
+| Field         | Type     | Description                                           |
+|---------------|----------|-------------------------------------------------------|
+| `emailUsuario`| `string` | Email of the user placing the order                   |
+| `idPromocion` | `string` | Optional promotion ID to apply to the order           |
+
+<CodeGroup>
+
+```bash cURL
+curl -X POST https://your-api.example.com/api/cliente/venta/create \
+  -H "Authorization: Bearer <token>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "emailUsuario": "usuario@correo.com",
+    "idPromocion": null
+  }'
+```
+
+```json Response
+{
+  "error": false,
+  "reply": "venta-id-xyz"
+}
+```
+
+</CodeGroup>
+
+<Note>
+After creating an order, proceed to `POST /api/cliente/venta/make-payment/{ventaProductoId}` using the returned order ID to obtain a MercadoPago payment URL. See [Process payments with MercadoPago](/features/payments).
+</Note>

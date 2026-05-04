@@ -1,0 +1,350 @@
+---
+title: "Browse tables and manage reservations"
+description: "Discover available restaurant tables, check reserved time slots, and create or cancel table reservations through the Tienda Sana API."
+---
+
+Tienda Sana's restaurant section lets clients browse tables by location and capacity, check which time slots are already taken, and book or cancel reservations. Browsing tables is public; creating or cancelling a reservation requires a JWT Bearer token.
+
+## Table object
+
+| Field                    | Type     | Description                                                       |
+|--------------------------|----------|-------------------------------------------------------------------|
+| `id`                     | `string` | Unique table identifier                                           |
+| `nombre`                 | `string` | Table name or label                                               |
+| `localidad`              | `string` | Area of the restaurant (see [localities](#table-localities) below)|
+| `capacidad`              | `integer`| Maximum number of guests                                          |
+| `precioReserva`          | `float`  | Price to reserve the table                                        |
+| `duracionReservaMinutos` | `integer`| How long a reservation lasts, in minutes                          |
+| `imagen`                 | `string` | Cloudinary image URL                                              |
+| `estado`                 | `string` | Current state of the table (e.g., `"Disponible"`, `"Ocupada"`)    |
+
+### Table localities
+
+The `localidad` field is one of: `Pasillo`, `Centro`, `Patio`, `Salon`.
+
+You can retrieve the full list at runtime with `GET /api/public/mesas/get-locality`.
+
+---
+
+## Public endpoints
+
+### List tables
+
+Returns a paginated list of tables visible to clients.
+
+```
+GET /api/public/mesas/get-all/{pagina}
+```
+
+**Path parameter:** `pagina` — zero-based page number.
+
+<CodeGroup>
+
+```bash cURL
+curl https://your-api.example.com/api/public/mesas/get-all/0
+```
+
+```json Response
+{
+  "error": false,
+  "reply": {
+    "mesas": [
+      {
+        "id": "mesa-01",
+        "nombre": "Mesa del patio A",
+        "localidad": "Patio",
+        "capacidad": 4,
+        "precioReserva": 15000,
+        "duracionReservaMinutos": 90,
+        "imagen": "https://res.cloudinary.com/demo/image/upload/mesa-patio.jpg",
+        "estado": "Disponible"
+      }
+    ],
+    "totalPaginas": 2
+  }
+}
+```
+
+</CodeGroup>
+
+---
+
+### Get table detail
+
+Returns full information for a single table.
+
+```
+GET /api/public/mesas/get-info/{id}
+```
+
+**Path parameter:** `id` — the table's unique identifier.
+
+<CodeGroup>
+
+```bash cURL
+curl https://your-api.example.com/api/public/mesas/get-info/mesa-01
+```
+
+```json Response
+{
+  "error": false,
+  "reply": {
+    "id": "mesa-01",
+    "nombre": "Mesa del patio A",
+    "localidad": "Patio",
+    "capacidad": 4,
+    "precioReserva": 15000,
+    "duracionReservaMinutos": 90,
+    "imagen": "https://res.cloudinary.com/demo/image/upload/mesa-patio.jpg",
+    "estado": "Disponible"
+  }
+}
+```
+
+</CodeGroup>
+
+---
+
+### Get reserved time slots
+
+Returns the list of already-booked date/time slots for a specific table.
+
+```
+GET /api/public/mesas/get-reserved-slots/{id}
+```
+
+**Path parameter:** `id` — the table's unique identifier.
+
+Use this endpoint to build a date picker that grays out unavailable slots before the user tries to book.
+
+<CodeGroup>
+
+```bash cURL
+curl https://your-api.example.com/api/public/mesas/get-reserved-slots/mesa-01
+```
+
+```json Response
+{
+  "error": false,
+  "reply": [
+    {
+      "fechaReserva": "2025-06-15T13:00:00",
+      "duracionMinutos": 90
+    },
+    {
+      "fechaReserva": "2025-06-15T19:00:00",
+      "duracionMinutos": 90
+    }
+  ]
+}
+```
+
+</CodeGroup>
+
+---
+
+### Filter tables
+
+Searches tables by name, capacity, or locality.
+
+```
+POST /api/public/mesas/filter-tables
+```
+
+**Request body (`FiltroMesaDTO`):**
+
+| Field       | Type     | Description                                          |
+|-------------|----------|------------------------------------------------------|
+| `nombre`    | `string` | Partial table name to search (can be empty string)   |
+| `capacidad` | `integer`| Minimum capacity to filter by                        |
+| `localidad` | `string` | Locality name to filter by (can be empty string)     |
+| `pagina`    | `integer`| Zero-based page number                               |
+
+<CodeGroup>
+
+```bash cURL
+curl -X POST https://your-api.example.com/api/public/mesas/filter-tables \
+  -H "Content-Type: application/json" \
+  -d '{
+    "nombre": "",
+    "capacidad": 4,
+    "localidad": "Patio",
+    "pagina": 0
+  }'
+```
+
+```json Response
+{
+  "error": false,
+  "reply": {
+    "mesas": [
+      {
+        "id": "mesa-01",
+        "nombre": "Mesa del patio A",
+        "localidad": "Patio",
+        "capacidad": 4,
+        "precioReserva": 15000,
+        "duracionReservaMinutos": 90,
+        "estado": "Disponible"
+      }
+    ],
+    "totalPaginas": 1
+  }
+}
+```
+
+</CodeGroup>
+
+---
+
+## Authenticated endpoints
+
+All endpoints below require a `JWT Bearer` token in the `Authorization` header.
+
+### Create a reservation (from reservation manager)
+
+Creates a reservation using a list of tables managed through the reservation manager (`gestorReservas`).
+
+```
+POST /api/cliente/reserva/create
+```
+
+**Request body (`CrearReservaDTO`):**
+
+| Field             | Type              | Description                                  |
+|-------------------|-------------------|----------------------------------------------|
+| `emailUsuario`    | `string`          | Email of the authenticated user              |
+| `fechaReserva`    | `string` (ISO 8601)| Date and time of the reservation            |
+| `cantidadPersonas`| `integer`         | Number of people in the party               |
+| `mesas`           | `array`           | List of table objects to reserve             |
+
+<CodeGroup>
+
+```bash cURL
+curl -X POST https://your-api.example.com/api/cliente/reserva/create \
+  -H "Authorization: Bearer <token>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "emailUsuario": "usuario@correo.com",
+    "fechaReserva": "2025-06-20T19:00:00",
+    "cantidadPersonas": 3,
+    "mesas": [
+      { "id": "mesa-01" }
+    ]
+  }'
+```
+
+```json Response
+{
+  "error": false,
+  "reply": "reserva-id-xyz"
+}
+```
+
+</CodeGroup>
+
+---
+
+### Create a direct reservation
+
+Creates a reservation for a single table without going through the reservation manager.
+
+```
+POST /api/cliente/reserva/create-direct
+```
+
+**Request body (`CrearReservaDirectaDTO`):**
+
+| Field             | Type              | Description                                               |
+|-------------------|-------------------|-----------------------------------------------------------|
+| `emailUsuario`    | `string`          | Email of the authenticated user (required)                |
+| `mesaId`          | `string`          | ID of the table to reserve (required)                     |
+| `fechaReserva`    | `string` (ISO 8601)| Reservation date and time — must be in the future (required) |
+| `cantidadPersonas`| `integer`         | Number of people, minimum 1 (required)                    |
+
+<CodeGroup>
+
+```bash cURL
+curl -X POST https://your-api.example.com/api/cliente/reserva/create-direct \
+  -H "Authorization: Bearer <token>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "emailUsuario": "usuario@correo.com",
+    "mesaId": "mesa-01",
+    "fechaReserva": "2025-06-20T19:00:00",
+    "cantidadPersonas": 2
+  }'
+```
+
+```json Response
+{
+  "error": false,
+  "reply": "reserva-id-xyz"
+}
+```
+
+</CodeGroup>
+
+---
+
+### Cancel a reservation
+
+Cancels an existing reservation by ID.
+
+```
+DELETE /api/cliente/reserva/cancel/{reservaId}
+```
+
+**Path parameter:** `reservaId` — the reservation's unique identifier.
+
+<CodeGroup>
+
+```bash cURL
+curl -X DELETE https://your-api.example.com/api/cliente/reserva/cancel/reserva-id-xyz \
+  -H "Authorization: Bearer <token>"
+```
+
+```json Response
+{
+  "error": false,
+  "reply": "reserva-id-xyz"
+}
+```
+
+</CodeGroup>
+
+---
+
+### View reservation history
+
+Returns all reservations associated with a given user email.
+
+```
+GET /api/cliente/reserva/history/{emailUsuario}
+```
+
+**Path parameter:** `emailUsuario` — the user's email address.
+
+<CodeGroup>
+
+```bash cURL
+curl https://your-api.example.com/api/cliente/reserva/history/usuario@correo.com \
+  -H "Authorization: Bearer <token>"
+```
+
+```json Response
+{
+  "error": false,
+  "reply": [
+    {
+      "id": "reserva-id-xyz",
+      "mesaId": "mesa-01",
+      "fechaReserva": "2025-06-20T19:00:00",
+      "cantidadPersonas": 2,
+      "estado": "PENDIENTE"
+    }
+  ]
+}
+```
+
+</CodeGroup>

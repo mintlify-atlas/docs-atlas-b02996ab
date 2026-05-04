@@ -1,0 +1,409 @@
+---
+title: "Table reservation API endpoints"
+description: "Reference for /api/cliente/reserva endpoints to create, pay, cancel, and list table reservations. Requires a CLIENTE JWT bearer token."
+---
+
+The reservation endpoints allow authenticated clients to book restaurant tables, process payments through an external payment gateway, cancel pending reservations, and query reservation history. Every request must carry a valid JWT issued for a user with the `CLIENTE` role.
+
+<Warning>
+  All endpoints under `/api/cliente` require an `Authorization: Bearer <token>` header. Requests without a valid JWT receive `403 Forbidden`.
+</Warning>
+
+All responses are wrapped in the standard envelope:
+
+```json
+{
+  "error": false,
+  "reply": <payload>
+}
+```
+
+When `error` is `true`, `reply` contains an error message string instead of the documented payload.
+
+---
+
+## POST /api/cliente/reserva/create
+
+Create a reservation from a pre-staged list of tables (previously added to the reservation manager).
+
+### Request body
+
+<ParamField body="emailUsuario" type="string">
+  Email address of the authenticated user making the reservation.
+</ParamField>
+
+<ParamField body="fechaReserva" type="string">
+  ISO-8601 date-time of the reservation (e.g. `"2025-08-15T19:30:00"`).
+</ParamField>
+
+<ParamField body="cantidadPersonas" type="integer">
+  Number of guests attending.
+</ParamField>
+
+<ParamField body="mesas" type="array">
+  List of table objects selected for the reservation. Each item is a `MesaDTO` object with the fields below.
+
+  <ParamField body="mesas[].id" type="string">
+    Unique ID of the table.
+  </ParamField>
+
+  <ParamField body="mesas[].nombre" type="string">
+    Display name of the table.
+  </ParamField>
+
+  <ParamField body="mesas[].estado" type="string">
+    Current status of the table (e.g. `"AVAILABLE"`).
+  </ParamField>
+
+  <ParamField body="mesas[].localidad" type="string">
+    Location or section where the table is situated.
+  </ParamField>
+
+  <ParamField body="mesas[].precioReserva" type="number">
+    Reservation price for this table.
+  </ParamField>
+
+  <ParamField body="mesas[].capacidad" type="integer">
+    Maximum seating capacity of the table.
+  </ParamField>
+
+  <ParamField body="mesas[].imagen" type="string">
+    URL of the table's image.
+  </ParamField>
+
+  <ParamField body="mesas[].duracionReservaMinutos" type="integer">
+    Duration of the reservation slot in minutes.
+  </ParamField>
+
+  <ParamField body="mesas[].idReserva" type="string">
+    Reserved — pass `null` on creation.
+  </ParamField>
+
+  <ParamField body="mesas[].idGestorReserva" type="string">
+    ID of the reservation manager session for this user.
+  </ParamField>
+</ParamField>
+
+### Response
+
+`reply` is a `string` containing the new reservation ID.
+
+```bash
+curl -X POST https://api.example.com/api/cliente/reserva/create \
+  -H "Authorization: Bearer <token>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "emailUsuario": "maria@example.com",
+    "fechaReserva": "2025-08-15T19:30:00",
+    "cantidadPersonas": 4,
+    "mesas": [
+      {
+        "id": "mesa_01",
+        "nombre": "Mesa del Jardín",
+        "estado": "AVAILABLE",
+        "localidad": "Terraza",
+        "precioReserva": 15000,
+        "capacidad": 4,
+        "imagen": "https://cdn.example.com/mesas/01.jpg",
+        "duracionReservaMinutos": 90,
+        "idReserva": null,
+        "idGestorReserva": "gestor_abc123"
+      }
+    ]
+  }'
+```
+
+```json
+{
+  "error": false,
+  "reply": "reserva_xyz789"
+}
+```
+
+---
+
+## POST /api/cliente/reserva/create-direct
+
+Create a reservation for a single table directly, without a prior reservation manager session.
+
+<Note>
+  Use this endpoint when the client selects a table inline from the catalog. All fields are required and validated.
+</Note>
+
+### Request body
+
+<ParamField body="emailUsuario" type="string" required>
+  Email address of the user making the reservation.
+</ParamField>
+
+<ParamField body="mesaId" type="string" required>
+  ID of the table to reserve.
+</ParamField>
+
+<ParamField body="fechaReserva" type="string" required>
+  ISO-8601 date-time of the reservation. Must be a future date/time.
+</ParamField>
+
+<ParamField body="cantidadPersonas" type="integer" required>
+  Number of guests. Minimum value: `1`.
+</ParamField>
+
+### Response
+
+`reply` is a `string` containing the new reservation ID.
+
+```bash
+curl -X POST https://api.example.com/api/cliente/reserva/create-direct \
+  -H "Authorization: Bearer <token>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "emailUsuario": "maria@example.com",
+    "mesaId": "mesa_01",
+    "fechaReserva": "2025-08-20T20:00:00",
+    "cantidadPersonas": 2
+  }'
+```
+
+```json
+{
+  "error": false,
+  "reply": "reserva_abc456"
+}
+```
+
+---
+
+## POST /api/cliente/reserva/make-payment/{reservaId}
+
+Initiate the payment process for a pending reservation. Returns a redirect URL to the external payment gateway.
+
+### Path parameters
+
+<ParamField path="reservaId" type="string" required>
+  ID of the reservation to pay for.
+</ParamField>
+
+### Response
+
+<ResponseField name="error" type="boolean">
+  `false` on success.
+</ResponseField>
+
+<ResponseField name="reply" type="object">
+  A `PaymentResponseReservaDTO` object.
+
+  <ResponseField name="reply.paymentUrl" type="string">
+    URL to redirect the client to complete payment on the external gateway.
+  </ResponseField>
+
+  <ResponseField name="reply.ventaId" type="string">
+    Internal sale/transaction ID associated with this payment.
+  </ResponseField>
+</ResponseField>
+
+```bash
+curl -X POST https://api.example.com/api/cliente/reserva/make-payment/reserva_xyz789 \
+  -H "Authorization: Bearer <token>"
+```
+
+```json
+{
+  "error": false,
+  "reply": {
+    "paymentUrl": "https://checkout.payment-gateway.com/pay?token=abc123",
+    "ventaId": "venta_def456"
+  }
+}
+```
+
+---
+
+## DELETE /api/cliente/reserva/cancel/{reservaId}
+
+Cancel an existing reservation. The reservation must not already be paid or expired.
+
+### Path parameters
+
+<ParamField path="reservaId" type="string" required>
+  ID of the reservation to cancel.
+</ParamField>
+
+### Response
+
+`reply` is a `string` confirming the cancellation result.
+
+```bash
+curl -X DELETE https://api.example.com/api/cliente/reserva/cancel/reserva_xyz789 \
+  -H "Authorization: Bearer <token>"
+```
+
+```json
+{
+  "error": false,
+  "reply": "Reserva cancelada exitosamente"
+}
+```
+
+---
+
+## GET /api/cliente/reserva/history/{emailUsuario}
+
+Return the full reservation history for a given user.
+
+<Warning>
+  The authenticated token's email must match `emailUsuario`. Accessing another user's history returns `403 Forbidden`.
+</Warning>
+
+### Path parameters
+
+<ParamField path="emailUsuario" type="string" required>
+  Email address of the user whose reservation history is requested.
+</ParamField>
+
+### Response
+
+`reply` is an array of `ReservaItemDTO` objects.
+
+<ResponseField name="reply[].idReserva" type="string">
+  Unique identifier of the reservation.
+</ResponseField>
+
+<ResponseField name="reply[].emailUsuario" type="string">
+  Email of the user who made the reservation.
+</ResponseField>
+
+<ResponseField name="reply[].fechaReserva" type="string">
+  ISO-8601 date-time of the reservation start.
+</ResponseField>
+
+<ResponseField name="reply[].fechaFinReserva" type="string">
+  ISO-8601 date-time of the reservation end.
+</ResponseField>
+
+<ResponseField name="reply[].cantidadPersonas" type="integer">
+  Number of guests included in the reservation.
+</ResponseField>
+
+<ResponseField name="reply[].estadoReserva" type="string">
+  Current state of the reservation (e.g. `"PENDIENTE"`, `"CONFIRMADA"`, `"CANCELADA"`).
+</ResponseField>
+
+<ResponseField name="reply[].total" type="number">
+  Total cost of the reservation.
+</ResponseField>
+
+<ResponseField name="reply[].transactionValue" type="number">
+  Value of the payment transaction processed by the gateway.
+</ResponseField>
+
+<ResponseField name="reply[].paymentType" type="string">
+  Payment method used (e.g. `"CARD"`, `"PSE"`).
+</ResponseField>
+
+<ResponseField name="reply[].status" type="string">
+  Payment gateway status string.
+</ResponseField>
+
+<ResponseField name="reply[].paymentDate" type="string">
+  ISO-8601 date-time when the payment was confirmed.
+</ResponseField>
+
+<ResponseField name="reply[].mesas" type="array">
+  List of `Mesa` documents included in this reservation.
+</ResponseField>
+
+```bash
+curl https://api.example.com/api/cliente/reserva/history/maria@example.com \
+  -H "Authorization: Bearer <token>"
+```
+
+```json
+{
+  "error": false,
+  "reply": [
+    {
+      "idReserva": "reserva_xyz789",
+      "emailUsuario": "maria@example.com",
+      "fechaReserva": "2025-08-15T19:30:00",
+      "fechaFinReserva": "2025-08-15T21:00:00",
+      "cantidadPersonas": 4,
+      "estadoReserva": "CONFIRMADA",
+      "total": 15000.0,
+      "transactionValue": 15000.0,
+      "paymentType": "CARD",
+      "status": "APPROVED",
+      "paymentDate": "2025-08-10T14:23:00",
+      "mesas": []
+    }
+  ]
+}
+```
+
+---
+
+## GET /api/cliente/reserva/get-info/{reservaId}
+
+Retrieve the full details of a single reservation by its ID.
+
+### Path parameters
+
+<ParamField path="reservaId" type="string" required>
+  ID of the reservation to retrieve.
+</ParamField>
+
+### Response
+
+`reply` is a single `ReservaItemDTO` object with the same fields described in the [history endpoint](#get-apicliente-reservahistory-emailusuario).
+
+```bash
+curl https://api.example.com/api/cliente/reserva/get-info/reserva_xyz789 \
+  -H "Authorization: Bearer <token>"
+```
+
+```json
+{
+  "error": false,
+  "reply": {
+    "idReserva": "reserva_xyz789",
+    "emailUsuario": "maria@example.com",
+    "fechaReserva": "2025-08-15T19:30:00",
+    "fechaFinReserva": "2025-08-15T21:00:00",
+    "cantidadPersonas": 4,
+    "estadoReserva": "CONFIRMADA",
+    "total": 15000.0,
+    "transactionValue": 15000.0,
+    "paymentType": "CARD",
+    "status": "APPROVED",
+    "paymentDate": "2025-08-10T14:23:00",
+    "mesas": []
+  }
+}
+```
+
+---
+
+## GET /api/cliente/reserva/get-reservation-manager/{email}
+
+Get (or create) the reservation manager session ID for a user. The reservation manager is a server-side staging document that holds tables selected before a reservation is confirmed.
+
+### Path parameters
+
+<ParamField path="email" type="string" required>
+  Email address of the user. A new manager document is created automatically if none exists.
+</ParamField>
+
+### Response
+
+`reply` is a `string` containing the reservation manager ID.
+
+```bash
+curl https://api.example.com/api/cliente/reserva/get-reservation-manager/maria@example.com \
+  -H "Authorization: Bearer <token>"
+```
+
+```json
+{
+  "error": false,
+  "reply": "gestor_abc123"
+}
+```

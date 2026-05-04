@@ -1,0 +1,306 @@
+---
+title: "Tables API — public table endpoints"
+description: "Reference for GET and POST /api/public/mesas endpoints to list, filter, and inspect restaurant tables and their reserved time slots."
+---
+
+These endpoints expose the restaurant's table catalog to unauthenticated clients. You can browse tables with pagination, look up a table's details, check which time slots are already reserved, filter by name, capacity, or locality, and fetch the list of available locations.
+
+All responses use the `MessageDTO<T>` envelope:
+
+```json
+{
+  "error": false,
+  "reply": { ... }
+}
+```
+
+When `error` is `true`, `reply` contains a string describing what went wrong.
+
+---
+
+## GET /api/public/mesas/get-all/\{pagina\}
+
+Returns a paginated list of tables visible to customers.
+
+### Path parameters
+
+<ParamField path="pagina" type="integer" required>
+  Zero-based page number. Pass `0` for the first page.
+</ParamField>
+
+### Response
+
+<ResponseField name="error" type="boolean">
+  Always `false` on success.
+</ResponseField>
+<ResponseField name="reply" type="object">
+  A `ListaMesasDTO` object.
+  <Expandable title="reply">
+    <ResponseField name="totalPaginas" type="integer">
+      Total number of pages available.
+    </ResponseField>
+    <ResponseField name="mesas" type="array">
+      List of `MesaItemDTO` objects.
+      <Expandable title="mesas[]">
+        <ResponseField name="id" type="string">
+          Unique table identifier.
+        </ResponseField>
+        <ResponseField name="nombre" type="string">
+          Table name or label.
+        </ResponseField>
+        <ResponseField name="estado" type="string">
+          Current table status (e.g. `DISPONIBLE`, `OCUPADA`).
+        </ResponseField>
+        <ResponseField name="localidad" type="string">
+          Location or area of the table (e.g. `INTERIOR`, `TERRAZA`).
+        </ResponseField>
+        <ResponseField name="precioReserva" type="number">
+          Price to reserve the table.
+        </ResponseField>
+        <ResponseField name="capacidad" type="integer">
+          Maximum number of diners the table accommodates.
+        </ResponseField>
+        <ResponseField name="imagen" type="string">
+          URL of the table image.
+        </ResponseField>
+        <ResponseField name="duracionReservaMinutos" type="integer">
+          Duration of a reservation slot in minutes.
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### Example
+
+```bash
+curl -X GET "https://api.example.com/api/public/mesas/get-all/0"
+```
+
+```json
+{
+  "error": false,
+  "reply": {
+    "totalPaginas": 3,
+    "mesas": [
+      {
+        "id": "mesa-01",
+        "nombre": "Mesa Jardín 1",
+        "estado": "DISPONIBLE",
+        "localidad": "TERRAZA",
+        "precioReserva": 15000.0,
+        "capacidad": 4,
+        "imagen": "https://res.cloudinary.com/example/mesa01.jpg",
+        "duracionReservaMinutos": 90
+      }
+    ]
+  }
+}
+```
+
+---
+
+## GET /api/public/mesas/get-info/\{id\}
+
+Returns the full detail of a single table.
+
+### Path parameters
+
+<ParamField path="id" type="string" required>
+  The table's unique identifier.
+</ParamField>
+
+### Response
+
+<ResponseField name="error" type="boolean">
+  Always `false` on success.
+</ResponseField>
+<ResponseField name="reply" type="object">
+  A `MesaInfoDTO` object.
+  <Expandable title="reply">
+    <ResponseField name="id" type="string">
+      Unique table identifier.
+    </ResponseField>
+    <ResponseField name="nombre" type="string">
+      Table name or label.
+    </ResponseField>
+    <ResponseField name="estado" type="string">
+      Current table status.
+    </ResponseField>
+    <ResponseField name="localidad" type="string">
+      Location or area of the table.
+    </ResponseField>
+    <ResponseField name="precioReserva" type="number">
+      Price to reserve the table.
+    </ResponseField>
+    <ResponseField name="capacidad" type="integer">
+      Maximum number of diners.
+    </ResponseField>
+    <ResponseField name="imagen" type="string">
+      URL of the table image.
+    </ResponseField>
+    <ResponseField name="duracionReservaMinutos" type="integer">
+      Duration of a reservation slot in minutes.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### Example
+
+```bash
+curl -X GET "https://api.example.com/api/public/mesas/get-info/mesa-01"
+```
+
+```json
+{
+  "error": false,
+  "reply": {
+    "id": "mesa-01",
+    "nombre": "Mesa Jardín 1",
+    "estado": "DISPONIBLE",
+    "localidad": "TERRAZA",
+    "precioReserva": 15000.0,
+    "capacidad": 4,
+    "imagen": "https://res.cloudinary.com/example/mesa01.jpg",
+    "duracionReservaMinutos": 90
+  }
+}
+```
+
+---
+
+## GET /api/public/mesas/get-reserved-slots/\{id\}
+
+Returns all currently reserved time slots for a given table. Use this before creating a reservation to avoid scheduling conflicts.
+
+### Path parameters
+
+<ParamField path="id" type="string" required>
+  The table's unique identifier.
+</ParamField>
+
+### Response
+
+<ResponseField name="error" type="boolean">
+  Always `false` on success.
+</ResponseField>
+<ResponseField name="reply" type="array">
+  List of `MesaHorarioReservadoDTO` objects, one per reserved slot.
+  <Expandable title="reply[]">
+    <ResponseField name="inicio" type="string (ISO 8601 datetime)">
+      Start of the reserved slot.
+    </ResponseField>
+    <ResponseField name="fin" type="string (ISO 8601 datetime)">
+      End of the reserved slot.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### Example
+
+```bash
+curl -X GET "https://api.example.com/api/public/mesas/get-reserved-slots/mesa-01"
+```
+
+```json
+{
+  "error": false,
+  "reply": [
+    {
+      "inicio": "2025-08-15T12:00:00",
+      "fin": "2025-08-15T13:30:00"
+    },
+    {
+      "inicio": "2025-08-15T19:00:00",
+      "fin": "2025-08-15T20:30:00"
+    }
+  ]
+}
+```
+
+---
+
+## POST /api/public/mesas/filter-tables
+
+Returns a filtered, paginated list of tables. All fields are optional — omit any you don't want to filter on.
+
+### Request body
+
+<ParamField body="nombre" type="string">
+  Partial or full table name to search for.
+</ParamField>
+<ParamField body="capacidad" type="integer">
+  Minimum seating capacity to include.
+</ParamField>
+<ParamField body="localidad" type="string">
+  Location to filter by (e.g. `INTERIOR`, `TERRAZA`). Must match a value returned by `GET /api/public/mesas/get-locality`.
+</ParamField>
+<ParamField body="pagina" type="integer" required>
+  Zero-based page number.
+</ParamField>
+
+### Response
+
+Same shape as `GET /api/public/mesas/get-all/{pagina}`.
+
+### Example
+
+```bash
+curl -X POST "https://api.example.com/api/public/mesas/filter-tables" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "nombre": "",
+    "capacidad": 4,
+    "localidad": "TERRAZA",
+    "pagina": 0
+  }'
+```
+
+```json
+{
+  "error": false,
+  "reply": {
+    "totalPaginas": 1,
+    "mesas": [
+      {
+        "id": "mesa-01",
+        "nombre": "Mesa Jardín 1",
+        "estado": "DISPONIBLE",
+        "localidad": "TERRAZA",
+        "precioReserva": 15000.0,
+        "capacidad": 4,
+        "imagen": "https://res.cloudinary.com/example/mesa01.jpg",
+        "duracionReservaMinutos": 90
+      }
+    ]
+  }
+}
+```
+
+---
+
+## GET /api/public/mesas/get-locality
+
+Returns the list of available locality (location) names. Use these values in the `localidad` field of filter requests.
+
+### Response
+
+<ResponseField name="error" type="boolean">
+  Always `false` on success.
+</ResponseField>
+<ResponseField name="reply" type="array of strings">
+  List of locality names, for example `["INTERIOR", "TERRAZA", "VIP"]`.
+</ResponseField>
+
+### Example
+
+```bash
+curl -X GET "https://api.example.com/api/public/mesas/get-locality"
+```
+
+```json
+{
+  "error": false,
+  "reply": ["INTERIOR", "TERRAZA", "VIP"]
+}
+```

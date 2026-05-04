@@ -1,0 +1,72 @@
+---
+title: "Tienda Sana Backend: healthy store & restaurant API"
+description: "Spring Boot REST API for a healthy food store and restaurant. Browse products, reserve tables, pay via MercadoPago, and get AI-powered combo recommendations."
+---
+
+Tienda Sana Backend is a production-ready Spring Boot 3 REST API that powers a healthy food store and restaurant. It handles everything from product browsing and shopping carts to table reservations, MercadoPago payment processing, and AI-generated combo recommendations via DeepSeek — all secured with JWT and backed by MongoDB.
+
+<CardGroup cols={2}>
+  <Card title="Quickstart" icon="rocket" href="/quickstart">
+    Make your first API call in minutes
+  </Card>
+  <Card title="Authentication" icon="lock" href="/authentication/overview">
+    Register, log in, and get your JWT token
+  </Card>
+  <Card title="Core Features" icon="store" href="/features/products">
+    Products, tables, cart, payments, and AI recommendations
+  </Card>
+  <Card title="API Reference" icon="code" href="/api/public-products">
+    Full endpoint documentation with request and response schemas
+  </Card>
+</CardGroup>
+
+## What you can build
+
+Tienda Sana Backend provides a complete backend for a healthy food store and restaurant experience:
+
+<CardGroup cols={2}>
+  <Card title="Product catalog" icon="leaf">
+    Browse, search, and filter healthy food products with category and price filters
+  </Card>
+  <Card title="Table reservations" icon="utensils">
+    View available restaurant tables, check reserved time slots, and book a table
+  </Card>
+  <Card title="Shopping & payments" icon="cart-shopping">
+    Add items to a cart, create a product order, and pay via MercadoPago
+  </Card>
+  <Card title="AI recommendations" icon="wand-magic-sparkles">
+    Get personalized combo suggestions based on diet goals, restrictions, and budget
+  </Card>
+</CardGroup>
+
+## API overview
+
+The API is organized into four access tiers:
+
+| Prefix | Who can call it | Auth required |
+|---|---|---|
+| `/api/public/**` | Anyone | No |
+| `/api/auth/**` | Anyone (registration/login) | No |
+| `/api/account/**` and `/api/cliente/**` | Logged-in customers | JWT (CLIENTE role) |
+| `/api/admin/**` | Administrators | JWT (ADMIN role) |
+
+<Note>
+All authenticated requests must include an `Authorization: Bearer <token>` header. See [Authentication](/authentication/overview) for how to obtain a token.
+</Note>
+
+## Get started
+
+<Steps>
+  <Step title="Register an account">
+    Call `POST /api/auth/create-account` with your name, email, and password.
+  </Step>
+  <Step title="Activate your account">
+    Check your email for a verification code and call `PUT /api/auth/validate-account`.
+  </Step>
+  <Step title="Log in">
+    Call `POST /api/auth/login` to receive a JWT token.
+  </Step>
+  <Step title="Browse and buy">
+    Use your token to explore products, add items to your cart, and check out.
+  </Step>
+</Steps>

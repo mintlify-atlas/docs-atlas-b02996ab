@@ -1,0 +1,49 @@
+---
+title: "Admin panel overview"
+description: "The Tienda Sana admin panel provides full control over products, tables, suppliers, sales, and analytics through protected API endpoints."
+---
+
+The admin panel exposes a set of protected REST endpoints under `/api/admin/**` that give administrators full control over the Tienda Sana store and restaurant. Every request to these endpoints must be authenticated with a JWT issued to an account that holds the `ADMIN` role.
+
+<Warning>
+All `/api/admin/**` endpoints require an `Authorization: Bearer <admin-token>` header. Requests without a valid ADMIN-role JWT will receive a `403 Forbidden` response.
+</Warning>
+
+## Endpoint groups
+
+| Group | Base path | Purpose |
+|---|---|---|
+| Products | `/api/admin/products` | Create, update, and toggle product catalog entries |
+| Lots & inventory | `/api/admin/lots`, `/api/admin/inventory` | Register stock arrivals and view current inventory |
+| Tables | `/api/admin/tables` | Add and manage restaurant tables |
+| Suppliers | `/api/admin/suppliers` | Register and manage product suppliers |
+| Analytics | `/api/admin/analytics` | KPIs, sales trends, reservation stats, and performance |
+| Sales | `/api/admin/sales` | Admin-initiated refunds |
+
+## Quick links
+
+<CardGroup cols={2}>
+  <Card title="Product management" icon="box" href="/admin/product-management">
+    Create, update, activate, deactivate, and list products and inventory lots
+  </Card>
+  <Card title="Table management" icon="utensils" href="/admin/table-management">
+    Add and update restaurant tables and change their status
+  </Card>
+  <Card title="Supplier management" icon="truck" href="/admin/supplier-management">
+    Register suppliers and record product lot arrivals
+  </Card>
+  <Card title="Analytics" icon="chart-line" href="/admin/analytics">
+    Dashboard KPIs, sales trends, reservations, and product and table performance
+  </Card>
+</CardGroup>
+
+## Authentication
+
+All admin endpoints are guarded by `@PreAuthorize("hasRole('ADMIN')")`. To obtain an admin token, log in with an account that has the `ADMIN` role using `POST /api/auth/login`. Pass the returned token as a bearer token on every subsequent request:
+
+```bash
+curl https://api.example.com/api/admin/products \
+  -H "Authorization: Bearer <admin-token>"
+```
+
+See [Authentication overview](/authentication/overview) for details on obtaining and refreshing tokens.

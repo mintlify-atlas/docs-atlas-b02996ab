@@ -1,0 +1,329 @@
+---
+title: "Product orders API endpoints"
+description: "Reference for /api/cliente/venta endpoints to create, pay, refund, cancel, and list product orders. Requires CLIENTE JWT authentication."
+---
+
+The `/api/cliente/venta` endpoints manage the full lifecycle of a product order: creating it from the cart, initiating payment, requesting a refund, cancelling, and querying history or individual order details. All requests require a valid JWT bearer token in the `Authorization` header.
+
+---
+
+## POST /api/cliente/venta/create
+
+Create a new product order from the contents of the authenticated user's shopping cart. An optional promotion code can be applied at the time of creation.
+
+### Request body
+
+<ParamField body="emailUsuario" type="string" required>
+  The email address of the user placing the order.
+</ParamField>
+
+<ParamField body="idPromocion" type="string">
+  The ID of a promotion to apply to the order. Optional — omit if no promotion is being used.
+</ParamField>
+
+### Response
+
+<ResponseField name="error" type="boolean" required>
+  `false` on success.
+</ResponseField>
+
+<ResponseField name="reply" type="string">
+  The ID of the newly created order.
+</ResponseField>
+
+### Example
+
+```bash
+curl -X POST https://api.example.com/api/cliente/venta/create \
+  -H "Authorization: Bearer <your-token>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "emailUsuario": "ana@example.com",
+    "idPromocion": "64d1e2f3a4b5c60034567890"
+  }'
+```
+
+```json
+{
+  "error": false,
+  "reply": "64e0f1a2b3c4d50045678901"
+}
+```
+
+<Note>
+  The order is created from the items currently in the user's cart. Clear or update the cart before calling this endpoint if you want to adjust what is included.
+</Note>
+
+---
+
+## POST /api/cliente/venta/make-payment/{ventaProductoId}
+
+Initiate the payment process for an existing order. Returns a payment URL that the client redirects to in order to complete the transaction.
+
+### Path parameters
+
+<ParamField path="ventaProductoId" type="string" required>
+  The ID of the order to pay.
+</ParamField>
+
+### Response
+
+<ResponseField name="error" type="boolean" required>
+  `false` on success.
+</ResponseField>
+
+<ResponseField name="reply" type="object">
+  <Expandable title="PaymentResponseDTO properties">
+    <ResponseField name="paymentUrl" type="string">
+      The URL to redirect the user to in order to complete the payment.
+    </ResponseField>
+    <ResponseField name="ventaId" type="string">
+      The order ID associated with this payment session.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### Example
+
+```bash
+curl -X POST https://api.example.com/api/cliente/venta/make-payment/64e0f1a2b3c4d50045678901 \
+  -H "Authorization: Bearer <your-token>"
+```
+
+```json
+{
+  "error": false,
+  "reply": {
+    "paymentUrl": "https://payment-gateway.example.com/checkout?session=abc123",
+    "ventaId": "64e0f1a2b3c4d50045678901"
+  }
+}
+```
+
+---
+
+## POST /api/cliente/venta/refund/{ventaProductoId}
+
+Request a refund for a paid order. Refunds are only available for orders whose payment has been approved.
+
+### Path parameters
+
+<ParamField path="ventaProductoId" type="string" required>
+  The ID of the order for which to request a refund.
+</ParamField>
+
+### Response
+
+<ResponseField name="error" type="boolean" required>
+  `false` on success.
+</ResponseField>
+
+<ResponseField name="reply" type="string">
+  Confirmation message or order ID after the refund request is registered.
+</ResponseField>
+
+### Example
+
+```bash
+curl -X POST https://api.example.com/api/cliente/venta/refund/64e0f1a2b3c4d50045678901 \
+  -H "Authorization: Bearer <your-token>"
+```
+
+```json
+{
+  "error": false,
+  "reply": "Solicitud de reembolso registrada correctamente"
+}
+```
+
+<Warning>
+  Refunds can only be requested for orders with an **approved** payment status. Calling this endpoint on an unpaid or already-refunded order returns `400 Bad Request`.
+</Warning>
+
+---
+
+## DELETE /api/cliente/venta/cancel/{ventaProductoId}
+
+Cancel an order. Use this for orders that have not yet been paid.
+
+### Path parameters
+
+<ParamField path="ventaProductoId" type="string" required>
+  The ID of the order to cancel.
+</ParamField>
+
+### Response
+
+<ResponseField name="error" type="boolean" required>
+  `false` on success.
+</ResponseField>
+
+<ResponseField name="reply" type="string">
+  Confirmation message or the order ID after cancellation.
+</ResponseField>
+
+### Example
+
+```bash
+curl -X DELETE https://api.example.com/api/cliente/venta/cancel/64e0f1a2b3c4d50045678901 \
+  -H "Authorization: Bearer <your-token>"
+```
+
+```json
+{
+  "error": false,
+  "reply": "64e0f1a2b3c4d50045678901"
+}
+```
+
+---
+
+## GET /api/cliente/venta/history/{emailUsuario}
+
+Retrieve the full order history for a user.
+
+### Path parameters
+
+<ParamField path="emailUsuario" type="string" required>
+  The email address of the user whose order history to retrieve.
+</ParamField>
+
+### Response
+
+<ResponseField name="error" type="boolean" required>
+  `false` on success.
+</ResponseField>
+
+<ResponseField name="reply" type="object[]">
+  Array of orders. Each order has the following fields:
+
+  <Expandable title="VentaItemDTO properties">
+    <ResponseField name="id" type="string">
+      The order ID.
+    </ResponseField>
+    <ResponseField name="clienteId" type="string">
+      The ID of the client who placed the order.
+    </ResponseField>
+    <ResponseField name="fecha" type="string">
+      The date and time the order was created (ISO 8601).
+    </ResponseField>
+    <ResponseField name="productos" type="object[]">
+      List of products included in the order.
+      <Expandable title="DetalleVentaDTO properties">
+        <ResponseField name="productoId" type="string">
+          The product ID.
+        </ResponseField>
+        <ResponseField name="valor" type="number">
+          Unit price of the product at the time of the order.
+        </ResponseField>
+        <ResponseField name="cantidad" type="number">
+          Quantity ordered.
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+    <ResponseField name="tipoPago" type="string">
+      The payment method used.
+    </ResponseField>
+    <ResponseField name="estado" type="string">
+      Current order status (for example, `PENDIENTE`, `APROBADO`, `CANCELADO`).
+    </ResponseField>
+    <ResponseField name="fechaPago" type="string">
+      The date and time the payment was completed (ISO 8601). Null if not yet paid.
+    </ResponseField>
+    <ResponseField name="valorTransaccion" type="number">
+      The transaction value reported by the payment gateway.
+    </ResponseField>
+    <ResponseField name="total" type="number">
+      Total order value.
+    </ResponseField>
+    <ResponseField name="promocionId" type="string">
+      The promotion ID applied to the order, if any.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### Example
+
+```bash
+curl -X GET https://api.example.com/api/cliente/venta/history/ana@example.com \
+  -H "Authorization: Bearer <your-token>"
+```
+
+```json
+{
+  "error": false,
+  "reply": [
+    {
+      "id": "64e0f1a2b3c4d50045678901",
+      "clienteId": "ana@example.com",
+      "fecha": "2024-05-01T10:30:00",
+      "productos": [
+        {
+          "productoId": "64b1c2d3e4f5a60012345678",
+          "valor": 18500.0,
+          "cantidad": 2
+        }
+      ],
+      "tipoPago": "PSE",
+      "estado": "APROBADO",
+      "fechaPago": "2024-05-01T10:35:00",
+      "valorTransaccion": 37000.0,
+      "total": 37000.0,
+      "promocionId": null
+    }
+  ]
+}
+```
+
+---
+
+## GET /api/cliente/venta/get-info/{orderId}
+
+Retrieve detailed information about a single order.
+
+### Path parameters
+
+<ParamField path="orderId" type="string" required>
+  The ID of the order to retrieve.
+</ParamField>
+
+### Response
+
+<ResponseField name="error" type="boolean" required>
+  `false` on success.
+</ResponseField>
+
+<ResponseField name="reply" type="object">
+  A single order object. See the [VentaItemDTO fields](#get-apicliente ventahistoryemailusuario) in the order history endpoint above for the full field list.
+</ResponseField>
+
+### Example
+
+```bash
+curl -X GET https://api.example.com/api/cliente/venta/get-info/64e0f1a2b3c4d50045678901 \
+  -H "Authorization: Bearer <your-token>"
+```
+
+```json
+{
+  "error": false,
+  "reply": {
+    "id": "64e0f1a2b3c4d50045678901",
+    "clienteId": "ana@example.com",
+    "fecha": "2024-05-01T10:30:00",
+    "productos": [
+      {
+        "productoId": "64b1c2d3e4f5a60012345678",
+        "valor": 18500.0,
+        "cantidad": 2
+      }
+    ],
+    "tipoPago": "PSE",
+    "estado": "APROBADO",
+    "fechaPago": "2024-05-01T10:35:00",
+    "valorTransaccion": 37000.0,
+    "total": 37000.0,
+    "promocionId": null
+  }
+}
+```

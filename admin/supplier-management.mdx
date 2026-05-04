@@ -1,0 +1,181 @@
+---
+title: "Manage suppliers and inventory lots"
+description: "Register, update, activate, and deactivate product suppliers in Tienda Sana Backend. Track supply sources and create inventory lot entries for stock management."
+---
+
+Supplier endpoints let you maintain the list of vendors that provide stock for the Tienda Sana store. Once a supplier exists, you can reference them when recording product lot arrivals to track which vendor supplied each batch of inventory.
+
+<Warning>
+All endpoints on this page require `Authorization: Bearer <admin-token>` with the `ADMIN` role.
+</Warning>
+
+## Supplier endpoints
+
+### List all suppliers
+
+```
+GET /api/admin/suppliers
+```
+
+Returns all suppliers, both active and inactive.
+
+**Response**
+
+```json
+{
+  "error": false,
+  "data": [
+    {
+      "id": "66d4b...",
+      "category": "Cereales",
+      "name": "Distribuidora Verde",
+      "product": "Granola orgánica",
+      "contact": "+57 311 555 1234",
+      "address": "Cra 5 # 10-20",
+      "city": "Armenia"
+    }
+  ]
+}
+```
+
+### Create a supplier
+
+```
+POST /api/admin/suppliers
+```
+
+**Request body** (`SupplierRequest`)
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `category` | string | Yes | Product category the supplier covers |
+| `name` | string | Yes | Supplier company name |
+| `product` | string | Yes | Main product supplied (JSON key: `product`) |
+| `contact` | string | Yes | Contact information (phone, email, etc.) |
+| `address` | string | Yes | Street address |
+| `city` | string | Yes | City where the supplier operates |
+
+**Example**
+
+<Tabs>
+  <Tab title="curl">
+    ```bash
+    curl -X POST https://api.example.com/api/admin/suppliers \
+      -H "Authorization: Bearer <admin-token>" \
+      -H "Content-Type: application/json" \
+      -d '{
+        "category": "Cereales",
+        "name": "Distribuidora Verde",
+        "product": "Granola orgánica",
+        "contact": "+57 311 555 1234",
+        "address": "Cra 5 # 10-20",
+        "city": "Armenia"
+      }'
+    ```
+  </Tab>
+  <Tab title="Response">
+    ```json
+    {
+      "error": false,
+      "data": {
+        "id": "66d4b...",
+        "category": "Cereales",
+        "name": "Distribuidora Verde",
+        "product": "Granola orgánica",
+        "contact": "+57 311 555 1234",
+        "address": "Cra 5 # 10-20",
+        "city": "Armenia"
+      }
+    }
+    ```
+  </Tab>
+</Tabs>
+
+### Update a supplier
+
+```
+PUT /api/admin/suppliers/{id}
+```
+
+Replaces all fields of the supplier. Uses the same `SupplierRequest` body as the create endpoint.
+
+**Example**
+
+```bash
+curl -X PUT https://api.example.com/api/admin/suppliers/66d4b... \
+  -H "Authorization: Bearer <admin-token>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "category": "Cereales",
+    "name": "Distribuidora Verde S.A.S.",
+    "product": "Granola y avena",
+    "contact": "+57 311 555 9999",
+    "address": "Cra 5 # 10-20 Of. 301",
+    "city": "Armenia"
+  }'
+```
+
+### Deactivate a supplier
+
+```
+DELETE /api/admin/suppliers/{id}
+```
+
+Marks the supplier as inactive. The supplier record is retained in the database.
+
+**Response**
+
+```json
+{
+  "error": false,
+  "data": "Proveedor desactivado"
+}
+```
+
+### Activate a supplier
+
+```
+PATCH /api/admin/suppliers/{id}/activate
+```
+
+Reactivates a previously deactivated supplier.
+
+**Example**
+
+```bash
+curl -X PATCH https://api.example.com/api/admin/suppliers/66d4b.../activate \
+  -H "Authorization: Bearer <admin-token>"
+```
+
+---
+
+## Product lot endpoints
+
+Product lots link a supplier to a specific stock delivery for a product. See [Product management](/admin/product-management) for the full lot endpoint reference. The key endpoints are summarized below.
+
+| Method | Path | Purpose |
+|---|---|---|
+| `GET` | `/api/admin/lots` | List lots; filter by `productId` query param |
+| `POST` | `/api/admin/lots` | Record a new lot arrival |
+| `PUT` | `/api/admin/lots/{id}` | Update a lot |
+| `DELETE` | `/api/admin/lots/{id}` | Remove a lot |
+| `GET` | `/api/admin/inventory` | View consolidated inventory |
+
+**Recording a lot for a supplier**
+
+```bash
+curl -X POST https://api.example.com/api/admin/lots \
+  -H "Authorization: Bearer <admin-token>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "productId": "64a1f...",
+    "supplierId": "66d4b...",
+    "entryDate": "2025-05-01",
+    "quantity": 200,
+    "unitValue": 8500.0
+  }'
+```
+
+<Note>
+The `supplierId` in a lot request must match an existing, active supplier. Use `GET /api/admin/suppliers` to confirm the supplier ID before creating lots.
+</Note>

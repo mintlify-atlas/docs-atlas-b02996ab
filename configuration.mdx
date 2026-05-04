@@ -1,0 +1,117 @@
+---
+title: "Configure Tienda Sana Backend for your environment"
+description: "Reference for all environment variables that control Tienda Sana Backend's database, email, payments, storage, and AI integrations."
+---
+
+Tienda Sana Backend reads its configuration from environment variables at startup. Every variable has a fallback default defined in `application.properties`, so the server starts without any configuration for local development. Override the variables that matter for your environment before running `./gradlew bootRun`.
+
+<Warning>
+  Never commit real secrets—API keys, passwords, or access tokens—to version control. Set them as environment variables per machine or store them in a secrets manager for production.
+</Warning>
+
+## Setting environment variables
+
+<Tabs>
+  <Tab title="PowerShell">
+    ```powershell
+    $env:MONGODB_URI="mongodb://localhost:27017/tienda_sana"
+    $env:CLOUDINARY_API_SECRET="your_cloudinary_secret"
+    $env:MERCADOPAGO_ACCESS_TOKEN="your_mp_access_token"
+    $env:MERCADOPAGO_FRONTEND_BASE_URL="http://localhost:4200"
+    $env:MERCADOPAGO_WEBHOOK_BASE_URL="http://localhost:8080"
+    $env:SMTP_USERNAME="you@gmail.com"
+    $env:SMTP_PASSWORD="your_app_password"
+    .\gradlew.bat bootRun
+    ```
+  </Tab>
+  <Tab title="bash">
+    ```bash
+    export MONGODB_URI="mongodb://localhost:27017/tienda_sana"
+    export CLOUDINARY_API_SECRET="your_cloudinary_secret"
+    export MERCADOPAGO_ACCESS_TOKEN="your_mp_access_token"
+    export MERCADOPAGO_FRONTEND_BASE_URL="http://localhost:4200"
+    export MERCADOPAGO_WEBHOOK_BASE_URL="http://localhost:8080"
+    export SMTP_USERNAME="you@gmail.com"
+    export SMTP_PASSWORD="your_app_password"
+    ./gradlew bootRun
+    ```
+  </Tab>
+</Tabs>
+
+---
+
+## Server
+
+| Variable | Default | Description |
+| -------- | ------- | ----------- |
+| `PORT` | `8080` | Port Tomcat listens on. Render and similar platforms inject this automatically. |
+
+---
+
+## Database
+
+| Variable | Default | Description |
+| -------- | ------- | ----------- |
+| `MONGODB_URI` | `mongodb://localhost:27017/tienda_sana` | Full MongoDB connection URI. Use a MongoDB Atlas URI for cloud deployments. |
+
+---
+
+## Image storage (Cloudinary)
+
+Cloudinary is used to upload and serve product and resource images.
+
+| Variable | Default | Description |
+| -------- | ------- | ----------- |
+| `CLOUDINARY_CLOUD_NAME` | _(empty)_ | Your Cloudinary cloud name, visible in the Cloudinary dashboard. |
+| `CLOUDINARY_API_KEY` | _(empty)_ | Cloudinary API key. |
+| `CLOUDINARY_API_SECRET` | _(empty)_ | Cloudinary API secret. Required for server-side upload signing. |
+
+---
+
+## Payments (Mercado Pago)
+
+| Variable | Default | Description |
+| -------- | ------- | ----------- |
+| `MERCADOPAGO_ACCESS_TOKEN` | _(empty)_ | Access token for the Mercado Pago API. Use a sandbox token during development. |
+| `MERCADOPAGO_FRONTEND_BASE_URL` | `http://localhost:4200` | Base URL of the frontend app. Mercado Pago redirects the customer here after payment. |
+| `MERCADOPAGO_WEBHOOK_BASE_URL` | `http://localhost:8080` | Public base URL of this backend. Mercado Pago posts payment notifications here. When testing locally, expose port 8080 with a tool like ngrok and set this to the ngrok URL. |
+
+---
+
+## Email (SMTP)
+
+The backend sends account verification codes and other transactional email via Simple Java Mail.
+
+| Variable | Default | Description |
+| -------- | ------- | ----------- |
+| `SMTP_HOST` | `smtp.gmail.com` | SMTP server hostname. |
+| `SMTP_PORT` | `587` | SMTP server port. |
+| `SMTP_USERNAME` | _(empty)_ | SMTP login username, typically your email address. |
+| `SMTP_PASSWORD` | _(empty)_ | SMTP login password or app-specific password. |
+| `SMTP_TRANSPORT_STRATEGY` | `SMTP_TLS` | Transport strategy passed to Simple Java Mail. Common values: `SMTP_TLS`, `SMTPS`, `SMTP`. |
+
+<Note>
+  For Gmail, generate an [App Password](https://myaccount.google.com/apppasswords) and use it as `SMTP_PASSWORD` instead of your account password.
+</Note>
+
+---
+
+## AI recommendations (DeepSeek)
+
+The backend can call the DeepSeek API to generate AI-powered product combo recommendations.
+
+| Variable | Default | Description |
+| -------- | ------- | ----------- |
+| `DEEPSEEK_ENABLED` | `true` | Set to `false` to disable AI recommendations without removing the integration. |
+| `DEEPSEEK_API_KEY` | _(empty)_ | DeepSeek API key. Required when `DEEPSEEK_ENABLED` is `true`. |
+| `DEEPSEEK_BASE_URL` | `https://api.deepseek.com` | Base URL for the DeepSeek API. |
+| `DEEPSEEK_MODEL` | `deepseek-chat` | Model identifier to use for completions. |
+| `DEEPSEEK_TIMEOUT_MS` | `12000` | Request timeout in milliseconds. |
+
+---
+
+## CORS
+
+| Variable | Default | Description |
+| -------- | ------- | ----------- |
+| `CORS_ALLOWED_ORIGINS` | `http://localhost:4200` | Comma-separated list of origins allowed to call the API from a browser. Add your production frontend URL when deploying. |

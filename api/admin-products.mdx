@@ -1,0 +1,545 @@
+---
+title: "Admin products API endpoints"
+description: "Reference for /api/admin/products and /api/admin/product-lots endpoints. Requires ADMIN role JWT. Create, update, deactivate products."
+---
+
+The admin product endpoints give store administrators full control over the product catalog and inventory. Products hold catalog metadata (name, price, category, image). Stock levels are governed exclusively by product lots — each lot records a delivery from a supplier and contributes units to the product's available stock.
+
+<Warning>
+  All endpoints documented on this page require an `Authorization: Bearer <admin-token>` header where the token carries the `ADMIN` role. Requests with a missing, expired, or non-admin token receive `403 Forbidden`.
+</Warning>
+
+All responses use the standard envelope:
+
+```json
+{
+  "error": false,
+  "reply": <payload>
+}
+```
+
+---
+
+## Product catalog
+
+### GET /api/admin/products
+
+Return the full product list as seen by the admin, including inactive products.
+
+```bash
+curl https://api.example.com/api/admin/products \
+  -H "Authorization: Bearer <admin-token>"
+```
+
+#### Response
+
+`reply` is an array of `AdminProductResponse` objects.
+
+<ResponseField name="reply[].id" type="string">
+  Unique product identifier.
+</ResponseField>
+
+<ResponseField name="reply[].name" type="string">
+  Display name of the product.
+</ResponseField>
+
+<ResponseField name="reply[].description" type="string">
+  Full product description.
+</ResponseField>
+
+<ResponseField name="reply[].category" type="string">
+  Product category label.
+</ResponseField>
+
+<ResponseField name="reply[].price" type="number">
+  Unit sale price.
+</ResponseField>
+
+<ResponseField name="reply[].imageUrl" type="string">
+  Absolute URL of the product image.
+</ResponseField>
+
+<ResponseField name="reply[].stockQuantity" type="integer">
+  Current available stock computed from all active lots.
+</ResponseField>
+
+<ResponseField name="reply[].active" type="boolean">
+  Whether the product is visible and purchasable.
+</ResponseField>
+
+<ResponseField name="reply[].outOfStock" type="boolean">
+  Convenience flag indicating zero available stock.
+</ResponseField>
+
+```json
+{
+  "error": false,
+  "reply": [
+    {
+      "id": "prod_01",
+      "name": "Granola Orgánica",
+      "description": "Granola artesanal con frutos secos y miel.",
+      "category": "Desayunos",
+      "price": 12500.0,
+      "imageUrl": "https://cdn.example.com/productos/granola.jpg",
+      "stockQuantity": 80,
+      "active": true,
+      "outOfStock": false
+    }
+  ]
+}
+```
+
+---
+
+### POST /api/admin/products
+
+Create a new product in the catalog.
+
+#### Request body
+
+<ParamField body="name" type="string" required>
+  Display name of the product. Cannot be blank.
+</ParamField>
+
+<ParamField body="description" type="string" required>
+  Full text description of the product. Cannot be blank.
+</ParamField>
+
+<ParamField body="category" type="string" required>
+  Category label (e.g. `"Desayunos"`, `"Bebidas"`). Cannot be blank.
+</ParamField>
+
+<ParamField body="price" type="number" required>
+  Unit sale price. Must be zero or greater.
+</ParamField>
+
+<ParamField body="imageUrl" type="string" required>
+  Absolute URL for the product image. Must match `^https?://.+`.
+</ParamField>
+
+<ParamField body="outOfStock" type="boolean">
+  Optional override to mark the product as out of stock regardless of lot inventory. Defaults to `false` when omitted.
+</ParamField>
+
+#### Response
+
+`reply` is a single `AdminProductResponse` object representing the created product.
+
+```bash
+curl -X POST https://api.example.com/api/admin/products \
+  -H "Authorization: Bearer <admin-token>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "Granola Orgánica",
+    "description": "Granola artesanal con frutos secos y miel.",
+    "category": "Desayunos",
+    "price": 12500,
+    "imageUrl": "https://cdn.example.com/productos/granola.jpg"
+  }'
+```
+
+```json
+{
+  "error": false,
+  "reply": {
+    "id": "prod_01",
+    "name": "Granola Orgánica",
+    "description": "Granola artesanal con frutos secos y miel.",
+    "category": "Desayunos",
+    "price": 12500.0,
+    "imageUrl": "https://cdn.example.com/productos/granola.jpg",
+    "stockQuantity": 0,
+    "active": true,
+    "outOfStock": false
+  }
+}
+```
+
+---
+
+### PUT /api/admin/products/{id}
+
+Replace all editable fields of an existing product. The request body is identical to `POST /api/admin/products`.
+
+#### Path parameters
+
+<ParamField path="id" type="string" required>
+  ID of the product to update.
+</ParamField>
+
+#### Request body
+
+Same fields as [POST /api/admin/products](#post-apiadminproducts).
+
+#### Response
+
+`reply` is the updated `AdminProductResponse` object.
+
+```bash
+curl -X PUT https://api.example.com/api/admin/products/prod_01 \
+  -H "Authorization: Bearer <admin-token>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "Granola Orgánica Premium",
+    "description": "Granola artesanal con frutos secos, miel y chocolate oscuro.",
+    "category": "Desayunos",
+    "price": 14000,
+    "imageUrl": "https://cdn.example.com/productos/granola-premium.jpg"
+  }'
+```
+
+```json
+{
+  "error": false,
+  "reply": {
+    "id": "prod_01",
+    "name": "Granola Orgánica Premium",
+    "description": "Granola artesanal con frutos secos, miel y chocolate oscuro.",
+    "category": "Desayunos",
+    "price": 14000.0,
+    "imageUrl": "https://cdn.example.com/productos/granola-premium.jpg",
+    "stockQuantity": 80,
+    "active": true,
+    "outOfStock": false
+  }
+}
+```
+
+---
+
+### DELETE /api/admin/products/{id}
+
+Deactivate a product. The product record is retained but `active` is set to `false`, hiding it from client-facing endpoints.
+
+#### Path parameters
+
+<ParamField path="id" type="string" required>
+  ID of the product to deactivate.
+</ParamField>
+
+#### Response
+
+`reply` is a confirmation string.
+
+```bash
+curl -X DELETE https://api.example.com/api/admin/products/prod_01 \
+  -H "Authorization: Bearer <admin-token>"
+```
+
+```json
+{
+  "error": false,
+  "reply": "Producto desactivado"
+}
+```
+
+---
+
+### PATCH /api/admin/products/{id}/status
+
+Toggle the `active` status of a product between `true` and `false`.
+
+#### Path parameters
+
+<ParamField path="id" type="string" required>
+  ID of the product whose status should be toggled.
+</ParamField>
+
+#### Response
+
+`reply` is the updated `AdminProductResponse` object reflecting the new status.
+
+```bash
+curl -X PATCH https://api.example.com/api/admin/products/prod_01/status \
+  -H "Authorization: Bearer <admin-token>"
+```
+
+```json
+{
+  "error": false,
+  "reply": {
+    "id": "prod_01",
+    "name": "Granola Orgánica Premium",
+    "description": "Granola artesanal con frutos secos, miel y chocolate oscuro.",
+    "category": "Desayunos",
+    "price": 14000.0,
+    "imageUrl": "https://cdn.example.com/productos/granola-premium.jpg",
+    "stockQuantity": 80,
+    "active": false,
+    "outOfStock": false
+  }
+}
+```
+
+---
+
+## Product lots
+
+Product lots track inventory entries. Each lot associates a quantity of units received from a specific supplier on a given date. The total `stockQuantity` on a product is the sum of all its active lot quantities.
+
+### GET /api/admin/lots
+
+List all product lots. Optionally filter by product.
+
+#### Query parameters
+
+<ParamField query="productId" type="string">
+  Filter results to lots belonging to a specific product. Omit to return all lots.
+</ParamField>
+
+#### Response
+
+`reply` is an array of `ProductLotResponse` objects.
+
+<ResponseField name="reply[].id" type="string">
+  Unique lot identifier.
+</ResponseField>
+
+<ResponseField name="reply[].productId" type="string">
+  ID of the product this lot belongs to.
+</ResponseField>
+
+<ResponseField name="reply[].supplierId" type="string">
+  ID of the supplier who delivered this lot.
+</ResponseField>
+
+<ResponseField name="reply[].entryDate" type="string">
+  ISO-8601 date when the lot entered the warehouse (e.g. `"2025-07-01"`).
+</ResponseField>
+
+<ResponseField name="reply[].quantity" type="integer">
+  Number of units in this lot.
+</ResponseField>
+
+<ResponseField name="reply[].unitValue" type="number">
+  Cost per unit for this lot.
+</ResponseField>
+
+```bash
+curl "https://api.example.com/api/admin/lots?productId=prod_01" \
+  -H "Authorization: Bearer <admin-token>"
+```
+
+```json
+{
+  "error": false,
+  "reply": [
+    {
+      "id": "lot_001",
+      "productId": "prod_01",
+      "supplierId": "sup_01",
+      "entryDate": "2025-07-01",
+      "quantity": 100,
+      "unitValue": 8000.0
+    }
+  ]
+}
+```
+
+---
+
+### POST /api/admin/lots
+
+Record a new inventory lot for a product.
+
+#### Request body
+
+<ParamField body="productId" type="string" required>
+  ID of the product receiving this inventory.
+</ParamField>
+
+<ParamField body="supplierId" type="string" required>
+  ID of the supplier who provided this lot.
+</ParamField>
+
+<ParamField body="entryDate" type="string" required>
+  ISO-8601 date of lot entry (e.g. `"2025-07-15"`).
+</ParamField>
+
+<ParamField body="quantity" type="integer" required>
+  Number of units received. Minimum: `1`.
+</ParamField>
+
+<ParamField body="unitValue" type="number" required>
+  Purchase cost per unit. Minimum: `0`.
+</ParamField>
+
+#### Response
+
+`reply` is the created `ProductLotResponse` object.
+
+```bash
+curl -X POST https://api.example.com/api/admin/lots \
+  -H "Authorization: Bearer <admin-token>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "productId": "prod_01",
+    "supplierId": "sup_01",
+    "entryDate": "2025-07-15",
+    "quantity": 50,
+    "unitValue": 8200
+  }'
+```
+
+```json
+{
+  "error": false,
+  "reply": {
+    "id": "lot_002",
+    "productId": "prod_01",
+    "supplierId": "sup_01",
+    "entryDate": "2025-07-15",
+    "quantity": 50,
+    "unitValue": 8200.0
+  }
+}
+```
+
+---
+
+### PUT /api/admin/lots/{id}
+
+Update an existing lot record. The request body is identical to `POST /api/admin/lots`.
+
+#### Path parameters
+
+<ParamField path="id" type="string" required>
+  ID of the lot to update.
+</ParamField>
+
+#### Response
+
+`reply` is the updated `ProductLotResponse` object.
+
+```bash
+curl -X PUT https://api.example.com/api/admin/lots/lot_002 \
+  -H "Authorization: Bearer <admin-token>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "productId": "prod_01",
+    "supplierId": "sup_01",
+    "entryDate": "2025-07-15",
+    "quantity": 60,
+    "unitValue": 8200
+  }'
+```
+
+---
+
+### DELETE /api/admin/lots/{id}
+
+Permanently delete a lot record.
+
+<Warning>
+  Deleting a lot reduces the computed `stockQuantity` of the associated product immediately.
+</Warning>
+
+#### Path parameters
+
+<ParamField path="id" type="string" required>
+  ID of the lot to delete.
+</ParamField>
+
+#### Response
+
+`reply` is a confirmation string.
+
+```bash
+curl -X DELETE https://api.example.com/api/admin/lots/lot_002 \
+  -H "Authorization: Bearer <admin-token>"
+```
+
+```json
+{
+  "error": false,
+  "reply": "Lote eliminado"
+}
+```
+
+---
+
+### GET /api/admin/inventory
+
+Return a consolidated inventory summary — one row per product showing the current total stock across all lots.
+
+#### Response
+
+`reply` is an array of `InventoryResponse` objects.
+
+<ResponseField name="reply[].productId" type="string">
+  Unique product identifier.
+</ResponseField>
+
+<ResponseField name="reply[].productName" type="string">
+  Display name of the product.
+</ResponseField>
+
+<ResponseField name="reply[].stockQuantity" type="integer">
+  Current total available stock for this product.
+</ResponseField>
+
+```bash
+curl https://api.example.com/api/admin/inventory \
+  -H "Authorization: Bearer <admin-token>"
+```
+
+```json
+{
+  "error": false,
+  "reply": [
+    {
+      "productId": "prod_01",
+      "productName": "Granola Orgánica Premium",
+      "stockQuantity": 130
+    }
+  ]
+}
+```
+
+---
+
+## Image uploads (Cloudinary signature)
+
+### GET /api/admin/cloudinary/signature
+
+Generate a server-signed Cloudinary upload signature. Use this signature to upload product images directly from the admin frontend to Cloudinary without exposing your API secret to the client.
+
+<Note>
+  This endpoint is also accessible at `GET /cloudinary/signature`. Both paths require the `ADMIN` role.
+</Note>
+
+```bash
+curl https://api.example.com/api/admin/cloudinary/signature \
+  -H "Authorization: Bearer <admin-token>"
+```
+
+**Response (`CloudinarySignatureResponse`):**
+
+<ResponseField name="timestamp" type="integer">
+  Unix timestamp used when generating the signature. Must be included in the upload request.
+</ResponseField>
+
+<ResponseField name="signature" type="string">
+  HMAC-SHA1 signature string. Pass this as the `signature` parameter in your Cloudinary upload request.
+</ResponseField>
+
+<ResponseField name="api_key" type="string">
+  Your Cloudinary API key. Pass this as the `api_key` parameter in your Cloudinary upload request.
+</ResponseField>
+
+<ResponseField name="cloud_name" type="string">
+  Your Cloudinary cloud name. Use this to construct the Cloudinary upload URL.
+</ResponseField>
+
+```json
+{
+  "error": false,
+  "reply": {
+    "timestamp": 1714824000,
+    "signature": "a1b2c3d4e5f6...",
+    "api_key": "996674287767736",
+    "cloud_name": "your-cloud-name"
+  }
+}
+```

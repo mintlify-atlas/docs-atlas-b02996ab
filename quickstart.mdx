@@ -1,81 +1,132 @@
 ---
-title: "Quickstart"
-description: "Start building awesome documentation in minutes"
-icon: 'rocket'
+title: "Get started with Tienda Sana Backend"
+description: "Learn how to register, verify your account, log in, and make your first authenticated API call to Tienda Sana Backend in four steps."
 ---
 
-## Get started in three steps
-
-Get your documentation site running locally and make your first customization.
-
-### Step 1: Set up your local environment
-
-<AccordionGroup>
-  <Accordion icon="copy" title="Clone your docs locally">
-    During the onboarding process, you created a GitHub repository with your docs content if you didn't already have one. You can find a link to this repository in your [dashboard](https://dashboard.mintlify.com).
-    
-    To clone the repository locally so that you can make and preview changes to your docs, follow the [Cloning a repository](https://docs.github.com/en/repositories/creating-and-managing-repositories/cloning-a-repository) guide in the GitHub docs.
-  </Accordion>
-  <Accordion icon="rectangle-terminal" title="Start the preview server">
-    1. Install the Mintlify CLI: `npm i -g mint`
-    2. Navigate to your docs directory and run: `mint dev`
-    3. Open `http://localhost:3000` to see your docs live!
-    
-    <Tip>Your preview updates automatically as you edit files.</Tip>
-  </Accordion>
-</AccordionGroup>
-
-### Step 2: Deploy your changes
-
-<AccordionGroup>
-  <Accordion icon="github" title="Install our GitHub app">
-    Install the Mintlify GitHub app from your [dashboard](https://dashboard.mintlify.com/settings/organization/github-app).
-    
-    Our GitHub app automatically deploys your changes to your docs site, so you don't need to manage deployments yourself.
-</Accordion>
-<Accordion icon="palette" title="Update your site name and colors">
-    For a first change, let's update the name and colors of your docs site.
-
-    1. Open `docs.json` in your editor.
-    2. Change the `"name"` field to your project name.
-    3. Update the `"colors"` to match your brand.
-    4. Save and see your changes instantly at `http://localhost:3000`.
-
-    <Tip>Try changing the primary color to see an immediate difference!</Tip>
-  </Accordion>
-</AccordionGroup>
-
-### Step 3: Go live
-
-<Accordion icon="rocket" title="Publish your docs">
-  1. Commit and push your changes.
-  2. Your docs will update and be live in moments!
-</Accordion>
-
-## Next steps
-
-Now that you have your docs running, explore these key features:
-
-<CardGroup cols={2}>
-
-<Card title="Write Content" icon="pen-to-square" href="/essentials/markdown">
-  Learn MDX syntax and start writing your documentation.
-</Card>
-
-<Card title="Customize style" icon="palette" href="/essentials/settings">
-  Make your docs match your brand perfectly.
-</Card>
-
-<Card title="Add code examples" icon="square-code" href="/essentials/code">
-  Include syntax-highlighted code blocks.
-</Card>
-
-<Card title="API documentation" icon="code" href="/api-reference/introduction">
-  Auto-generate API docs from OpenAPI specs.
-</Card>
-
-</CardGroup>
+Tienda Sana Backend is a Spring Boot REST API for a healthy food store and restaurant. Every response uses a common `MessageDTO` envelope with an `error` boolean and a `reply` payload. This guide walks you through the full flow from registration to your first authenticated request.
 
 <Note>
-  **Need help?** See our [full documentation](https://mintlify.com/docs) or join our [community](https://mintlify.com/community).
+  All examples use the default base URL `http://localhost:8080`. If you changed the `PORT` environment variable or deployed to a remote host, replace the base URL accordingly.
 </Note>
+
+<Steps>
+
+  <Step title="Register an account">
+    Send a `POST` request to `/api/auth/create-account` with your details. All fields are required.
+
+    ```bash
+    curl -s -X POST http://localhost:8080/api/auth/create-account \
+      -H "Content-Type: application/json" \
+      -d '{
+        "nombre": "Ada Lovelace",
+        "telefono": "3001234567",
+        "direccion": "Calle 12 # 5-30, Armenia",
+        "email": "ada@example.com",
+        "contrasenia": "secret123"
+      }'
+    ```
+
+    A successful response returns the new account ID:
+
+    ```json
+    {
+      "error": false,
+      "reply": "6642f1a3c3b2e10012ab4567"
+    }
+    ```
+
+    The server also sends a 6-digit verification code to the email address you provided.
+
+    **Field constraints**
+
+    | Field        | Rules                               |
+    | ------------ | ----------------------------------- |
+    | `nombre`     | Required, max 50 characters         |
+    | `telefono`   | Required, 10–15 characters          |
+    | `direccion`  | Required, max 255 characters        |
+    | `email`      | Required, valid email format        |
+    | `contrasenia`| Required, 7–20 characters           |
+  </Step>
+
+  <Step title="Activate the account">
+    Check your inbox for the 6-digit code and send it with your email to `/api/auth/validate-account`.
+
+    ```bash
+    curl -s -X PUT http://localhost:8080/api/auth/validate-account \
+      -H "Content-Type: application/json" \
+      -d '{
+        "email": "ada@example.com",
+        "codigoVerificacionRegistro": "482931"
+      }'
+    ```
+
+    A successful response confirms the account is now active:
+
+    ```json
+    {
+      "error": false,
+      "reply": "6642f1a3c3b2e10012ab4567"
+    }
+    ```
+
+    If you did not receive the code, resend it with:
+
+    ```bash
+    curl -s -X PUT http://localhost:8080/api/auth/resend-validation/ada@example.com
+    ```
+  </Step>
+
+  <Step title="Log in and get a JWT">
+    Send your credentials to `/api/auth/login` to receive a JWT.
+
+    ```bash
+    curl -s -X POST http://localhost:8080/api/auth/login \
+      -H "Content-Type: application/json" \
+      -d '{
+        "email": "ada@example.com",
+        "contrasenia": "secret123"
+      }'
+    ```
+
+    The response wraps a `TokenDTO` inside the standard envelope:
+
+    ```json
+    {
+      "error": false,
+      "reply": {
+        "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+      }
+    }
+    ```
+
+    Copy the value of `reply.token`. You will pass it as a `Bearer` token in the `Authorization` header for all protected endpoints.
+  </Step>
+
+  <Step title="Make your first authenticated call">
+    Public endpoints do not require a token. Use `GET /api/public/productos/get-all/{pagina}` to fetch the first page of products (page `0`).
+
+    ```bash
+    curl -s http://localhost:8080/api/public/productos/get-all/0
+    ```
+
+    To call a protected endpoint, add the `Authorization` header:
+
+    ```bash
+    curl -s http://localhost:8080/api/public/productos/get-all/0 \
+      -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+    ```
+
+    A successful response looks like:
+
+    ```json
+    {
+      "error": false,
+      "reply": {
+        "productos": [ ... ],
+        "totalPaginas": 3
+      }
+    }
+    ```
+  </Step>
+
+</Steps>

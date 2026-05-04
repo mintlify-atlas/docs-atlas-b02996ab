@@ -1,0 +1,212 @@
+---
+title: "Process payments with MercadoPago"
+description: "Tienda Sana integrates MercadoPago to collect payments for product orders and table reservations. Learn the full payment and refund flow."
+---
+
+Tienda Sana uses MercadoPago to process payments for both product orders and table reservations. The flow for both is similar: create the order or reservation first, then call the corresponding payment endpoint to receive a redirect URL that takes the user to MercadoPago's checkout.
+
+<Warning>
+Real payments require a live `MERCADOPAGO_ACCESS_TOKEN`. Using a test token will process test payments only and will not charge real cards. Do not expose your access token in client-side code.
+</Warning>
+
+---
+
+## Environment variables
+
+| Variable                         | Description                                                                    |
+|----------------------------------|--------------------------------------------------------------------------------|
+| `MERCADOPAGO_ACCESS_TOKEN`       | Your MercadoPago API access token (test or production)                         |
+| `MERCADOPAGO_FRONTEND_BASE_URL`  | The URL MercadoPago redirects the user to after completing payment             |
+| `MERCADOPAGO_WEBHOOK_BASE_URL`   | Public base URL the API uses when registering webhook notification URLs with MercadoPago |
+
+<Note>
+For local development, expose your server with [ngrok](https://ngrok.com) and set `MERCADOPAGO_WEBHOOK_BASE_URL` to your ngrok URL so that MercadoPago can reach the notification endpoints.
+</Note>
+
+---
+
+## Product order payment flow
+
+<Steps>
+  <Step title="Create an order">
+    Call `POST /api/cliente/venta/create` to convert your cart into a product order. You receive a `ventaProductoId`.
+
+    See [Shopping cart: add items and check out](/features/shopping-cart) for cart setup.
+  </Step>
+  <Step title="Request a payment URL">
+    Call `POST /api/cliente/venta/make-payment/{ventaProductoId}`. The response includes a MercadoPago checkout URL.
+  </Step>
+  <Step title="Redirect the user">
+    Send the user to the returned URL. MercadoPago handles card entry and 3-D Secure.
+  </Step>
+  <Step title="Receive the webhook notification">
+    MercadoPago calls `POST /api/public/venta/receive-notification` when the payment status changes. The API updates the order status automatically.
+  </Step>
+</Steps>
+
+### Make payment — product order
+
+```
+POST /api/cliente/venta/make-payment/{ventaProductoId}
+```
+
+**Requires:** `Authorization: Bearer <token>`
+
+**Path parameter:** `ventaProductoId` — the order ID returned by `POST /api/cliente/venta/create`.
+
+<CodeGroup>
+
+```bash cURL
+curl -X POST https://your-api.example.com/api/cliente/venta/make-payment/venta-id-xyz \
+  -H "Authorization: Bearer <token>"
+```
+
+```json Response
+{
+  "error": false,
+  "reply": {
+    "paymentUrl": "https://www.mercadopago.com.co/checkout/v1/redirect?pref_id=..."
+  }
+}
+```
+
+</CodeGroup>
+
+---
+
+## Table reservation payment flow
+
+<Steps>
+  <Step title="Create a reservation">
+    Call `POST /api/cliente/reserva/create` or `POST /api/cliente/reserva/create-direct` to book a table. You receive a `reservaId`.
+
+    See [Browse tables and manage reservations](/features/tables-reservations) for reservation setup.
+  </Step>
+  <Step title="Request a payment URL">
+    Call `POST /api/cliente/reserva/make-payment/{reservaId}`. The response includes a MercadoPago checkout URL.
+  </Step>
+  <Step title="Redirect the user">
+    Send the user to the returned URL to complete payment.
+  </Step>
+  <Step title="Receive the webhook notification">
+    MercadoPago calls `POST /api/public/reserva/receive-notification` when the payment status changes.
+  </Step>
+</Steps>
+
+### Make payment — table reservation
+
+```
+POST /api/cliente/reserva/make-payment/{reservaId}
+```
+
+**Requires:** `Authorization: Bearer <token>`
+
+**Path parameter:** `reservaId` — the reservation ID returned by the create-reservation endpoints.
+
+<CodeGroup>
+
+```bash cURL
+curl -X POST https://your-api.example.com/api/cliente/reserva/make-payment/reserva-id-xyz \
+  -H "Authorization: Bearer <token>"
+```
+
+```json Response
+{
+  "error": false,
+  "reply": {
+    "paymentUrl": "https://www.mercadopago.com.co/checkout/v1/redirect?pref_id=..."
+  }
+}
+```
+
+</CodeGroup>
+
+---
+
+## Webhook endpoints
+
+These endpoints are called by MercadoPago and do not require authentication. They must be publicly reachable.
+
+### Product order notification
+
+```
+POST /api/public/venta/receive-notification
+```
+
+MercadoPago posts payment status updates here. The API processes the notification and updates the order accordingly.
+
+```bash cURL
+# MercadoPago calls this automatically — you do not call it directly.
+# Example of what MercadoPago sends:
+# POST /api/public/venta/receive-notification
+# Content-Type: application/json
+# { "type": "payment", "data": { "id": "..." }, ... }
+```
+
+### Reservation notification
+
+```
+POST /api/public/reserva/receive-notification
+```
+
+Same pattern as the order notification webhook, but for reservation payments.
+
+---
+
+## Refund a product order
+
+Requests a refund for an approved product order. Only applies to orders whose payment has been approved.
+
+```
+POST /api/cliente/venta/refund/{ventaProductoId}
+```
+
+**Requires:** `Authorization: Bearer <token>`
+
+The user identity is read from the JWT token and validated against the order owner.
+
+<CodeGroup>
+
+```bash cURL
+curl -X POST https://your-api.example.com/api/cliente/venta/refund/venta-id-xyz \
+  -H "Authorization: Bearer <token>"
+```
+
+```json Response
+{
+  "error": false,
+  "reply": "Reembolso procesado exitosamente."
+}
+```
+
+</CodeGroup>
+
+---
+
+## Cancel a product order
+
+Cancels a product order that has not yet been paid.
+
+```
+DELETE /api/cliente/venta/cancel/{ventaProductoId}
+```
+
+**Requires:** `Authorization: Bearer <token>`
+
+**Path parameter:** `ventaProductoId` — the order ID to cancel.
+
+<CodeGroup>
+
+```bash cURL
+curl -X DELETE https://your-api.example.com/api/cliente/venta/cancel/venta-id-xyz \
+  -H "Authorization: Bearer <token>"
+```
+
+```json Response
+{
+  "error": false,
+  "reply": "venta-id-xyz"
+}
+```
+
+</CodeGroup>

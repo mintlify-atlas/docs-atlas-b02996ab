@@ -1,0 +1,122 @@
+---
+title: "Authenticate with Tienda Sana Backend"
+description: "Tienda Sana Backend uses JWT bearer tokens for auth. Learn how to register an account, activate it by email, log in, and pass the token in requests."
+---
+
+Every protected endpoint in Tienda Sana Backend requires a JWT bearer token. You obtain a token by registering an account, verifying your email, and calling the login endpoint. Once you have a token, attach it to every request as an `Authorization` header.
+
+## Registration flow
+
+<Steps>
+  <Step title="Create an account">
+    Send a `POST` request to `/api/auth/create-account` with your name, phone number, address, email, and password. The API creates your account in an inactive state and sends a 6-digit verification code to your email.
+
+    ```http
+    POST /api/auth/create-account
+    Content-Type: application/json
+
+    {
+      "nombre": "Ana García",
+      "telefono": "3001234567",
+      "direccion": "Calle 12 # 3-45, Armenia",
+      "email": "ana@example.com",
+      "contrasenia": "secret123"
+    }
+    ```
+  </Step>
+
+  <Step title="Activate your account">
+    Check your inbox for the verification code and submit it to `PUT /api/auth/validate-account`. Your account status changes to active.
+
+    ```http
+    PUT /api/auth/validate-account
+    Content-Type: application/json
+
+    {
+      "email": "ana@example.com",
+      "codigoVerificacionRegistro": "483921"
+    }
+    ```
+
+    <Note>
+      The code is exactly 6 characters long. If you did not receive it or it expired, call `PUT /api/auth/resend-validation/{email}` to get a new one.
+    </Note>
+  </Step>
+
+  <Step title="Log in">
+    Call `POST /api/auth/login` with your email and password. The API returns a `TokenDTO` containing your JWT token.
+
+    ```http
+    POST /api/auth/login
+    Content-Type: application/json
+
+    {
+      "email": "ana@example.com",
+      "contrasenia": "secret123"
+    }
+    ```
+
+    ```json
+    {
+      "error": false,
+      "reply": {
+        "token": "eyJhbGciOiJIUzI1NiJ9..."
+      }
+    }
+    ```
+  </Step>
+
+  <Step title="Attach the token to your requests">
+    Include the token in the `Authorization` header of every protected request.
+
+    ```http
+    GET /api/cliente/cart
+    Authorization: Bearer eyJhbGciOiJIUzI1NiJ9...
+    ```
+  </Step>
+</Steps>
+
+## Passing the bearer token
+
+All authenticated endpoints expect the token in the `Authorization` header using the `Bearer` scheme:
+
+```http
+Authorization: Bearer <your-token>
+```
+
+Here is a complete example using curl:
+
+```bash
+curl -X GET https://api.example.com/api/cliente/cart \
+  -H "Authorization: Bearer eyJhbGciOiJIUzI1NiJ9..."
+```
+
+<Warning>
+  Never include the token in the URL as a query parameter. Always use the `Authorization` header.
+</Warning>
+
+## Token lifecycle
+
+Tokens are stateless — the server does not maintain any session. Each token is a self-contained JWT signed with HS256 and is valid for **8 hours** from the time of issue. After that, you must log in again to obtain a new token.
+
+| State | What happens |
+|---|---|
+| Valid token | Request is processed normally |
+| Missing token | Server returns `401 Unauthorized` |
+| Expired token | Server returns `401 Unauthorized` |
+| Insufficient role | Server returns `403 Forbidden` |
+
+<Note>
+  Because sessions are stateless, there is no logout endpoint — simply discard the token on the client side.
+</Note>
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="JWT token details" icon="key" href="/authentication/jwt">
+    Token structure, claims, and the password recovery flow
+  </Card>
+  <Card title="Roles and access control" icon="shield-halved" href="/authentication/roles">
+    What each role can access across the API
+  </Card>
+</CardGroup>

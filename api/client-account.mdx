@@ -1,0 +1,164 @@
+---
+title: "Account management API endpoints"
+description: "Reference for /api/account endpoints to retrieve, update, and delete authenticated user accounts. Requires a valid CLIENTE JWT token."
+---
+
+The `/api/account` endpoints let an authenticated user read, update, and soft-delete their own account. All requests require a valid JWT bearer token in the `Authorization` header, and the token's subject (email) must match the account being accessed.
+
+<Warning>
+  Users can only access their own account data. Attempting to retrieve, update, or delete another user's account returns `403 Forbidden`.
+</Warning>
+
+---
+
+## GET /api/account/get/{email}
+
+Retrieve account information for the specified email address.
+
+### Path parameters
+
+<ParamField path="email" type="string" required>
+  The email address of the account to retrieve. Must match the authenticated user's email.
+</ParamField>
+
+### Response
+
+<ResponseField name="error" type="boolean" required>
+  `false` on success, `true` if the request failed.
+</ResponseField>
+
+<ResponseField name="reply" type="object">
+  <Expandable title="InfoCuentaDTO properties">
+    <ResponseField name="email" type="string">
+      The account email address.
+    </ResponseField>
+    <ResponseField name="nombre" type="string">
+      The account holder's full name.
+    </ResponseField>
+    <ResponseField name="telefono" type="string">
+      The account holder's phone number (10–15 characters).
+    </ResponseField>
+    <ResponseField name="direccion" type="string">
+      The account holder's address (up to 255 characters).
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### Example
+
+```bash
+curl -X GET https://api.example.com/api/account/get/ana@example.com \
+  -H "Authorization: Bearer <your-token>"
+```
+
+```json
+{
+  "error": false,
+  "reply": {
+    "email": "ana@example.com",
+    "nombre": "Ana García",
+    "telefono": "3001234567",
+    "direccion": "Calle 12 # 3-45, Armenia"
+  }
+}
+```
+
+---
+
+## PUT /api/account/update-account
+
+Update the profile information of the authenticated account. The `email` field in the request body is used as the account identifier and must match the authenticated user's email.
+
+### Request body
+
+<ParamField body="email" type="string" required>
+  The account email address. Acts as the primary key — must match the authenticated user's email.
+</ParamField>
+
+<ParamField body="nombre" type="string" required>
+  Updated full name. Maximum 50 characters.
+</ParamField>
+
+<ParamField body="telefono" type="string" required>
+  Updated phone number. Must be between 10 and 15 characters.
+</ParamField>
+
+<ParamField body="direccion" type="string" required>
+  Updated address. Maximum 255 characters.
+</ParamField>
+
+<ParamField body="contrasenia" type="string">
+  Updated password. Optional — omit to keep the current password.
+</ParamField>
+
+### Response
+
+<ResponseField name="error" type="boolean" required>
+  `false` on success.
+</ResponseField>
+
+<ResponseField name="reply" type="string">
+  Confirmation message or account ID after the update.
+</ResponseField>
+
+### Example
+
+```bash
+curl -X PUT https://api.example.com/api/account/update-account \
+  -H "Authorization: Bearer <your-token>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "email": "ana@example.com",
+    "nombre": "Ana García Ruiz",
+    "telefono": "3009876543",
+    "direccion": "Carrera 5 # 10-20, Armenia",
+    "contrasenia": "newSecret99"
+  }'
+```
+
+```json
+{
+  "error": false,
+  "reply": "Cuenta actualizada correctamente"
+}
+```
+
+---
+
+## DELETE /api/account/delete/{email}
+
+Soft-delete the account with the specified email address. The account record is marked as deleted but not permanently removed from the database.
+
+### Path parameters
+
+<ParamField path="email" type="string" required>
+  The email address of the account to delete. Must match the authenticated user's email.
+</ParamField>
+
+### Response
+
+<ResponseField name="error" type="boolean" required>
+  `false` on success.
+</ResponseField>
+
+<ResponseField name="reply" type="string">
+  Confirmation message or account ID after the deletion.
+</ResponseField>
+
+### Example
+
+```bash
+curl -X DELETE https://api.example.com/api/account/delete/ana@example.com \
+  -H "Authorization: Bearer <your-token>"
+```
+
+```json
+{
+  "error": false,
+  "reply": "Cuenta eliminada correctamente"
+}
+```
+
+<Note>
+  This is a soft delete. The account data is retained in the database but the account can no longer be used to log in.
+</Note>

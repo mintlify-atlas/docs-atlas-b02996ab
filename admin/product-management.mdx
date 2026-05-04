@@ -1,0 +1,233 @@
+---
+title: "Manage products in the admin catalog"
+description: "Create, update, and deactivate products in the Tienda Sana admin catalog. Manage inventory lots and track per-product stock quantities with ADMIN endpoints."
+---
+
+Admin product endpoints let you manage every entry in the Tienda Sana product catalog. You can create new products, update their details, toggle their visibility with a single PATCH call, and record incoming inventory through product lots.
+
+<Warning>
+All endpoints on this page require `Authorization: Bearer <admin-token>` with the `ADMIN` role.
+</Warning>
+
+## Product endpoints
+
+### List all products
+
+```
+GET /api/admin/products
+```
+
+Returns all products regardless of their active status, including stock quantity computed from lots.
+
+**Response**
+
+```json
+{
+  "error": false,
+  "data": [
+    {
+      "id": "64a1f...",
+      "name": "Granola orgánica",
+      "description": "Granola sin azúcar añadida",
+      "category": "Cereales",
+      "price": 12500.0,
+      "imageUrl": "https://cdn.example.com/granola.jpg",
+      "stockQuantity": 40,
+      "active": true,
+      "outOfStock": false
+    }
+  ]
+}
+```
+
+### Create a product
+
+```
+POST /api/admin/products
+```
+
+**Request body** (`AdminProductRequest`)
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `name` | string | Yes | Product display name |
+| `description` | string | Yes | Product description |
+| `category` | string | Yes | Product category |
+| `price` | number | Yes | Must be ≥ 0 |
+| `imageUrl` | string | Yes | Must be a valid `http(s)://` URL |
+| `outOfStock` | boolean | No | Defaults to `false`; stock is managed by lots |
+
+<Note>
+`outOfStock` is optional at creation time. Actual stock levels are controlled by product lots, not this flag directly.
+</Note>
+
+**Example**
+
+<Tabs>
+  <Tab title="curl">
+    ```bash
+    curl -X POST https://api.example.com/api/admin/products \
+      -H "Authorization: Bearer <admin-token>" \
+      -H "Content-Type: application/json" \
+      -d '{
+        "name": "Granola orgánica",
+        "description": "Granola sin azúcar añadida",
+        "category": "Cereales",
+        "price": 12500.0,
+        "imageUrl": "https://cdn.example.com/granola.jpg"
+      }'
+    ```
+  </Tab>
+  <Tab title="Response">
+    ```json
+    {
+      "error": false,
+      "data": {
+        "id": "64a1f...",
+        "name": "Granola orgánica",
+        "description": "Granola sin azúcar añadida",
+        "category": "Cereales",
+        "price": 12500.0,
+        "imageUrl": "https://cdn.example.com/granola.jpg",
+        "stockQuantity": 0,
+        "active": true,
+        "outOfStock": false
+      }
+    }
+    ```
+  </Tab>
+</Tabs>
+
+### Update a product
+
+```
+PUT /api/admin/products/{id}
+```
+
+Replaces all fields of the product with the provided values. Uses the same `AdminProductRequest` body as the create endpoint.
+
+**Example**
+
+```bash
+curl -X PUT https://api.example.com/api/admin/products/64a1f... \
+  -H "Authorization: Bearer <admin-token>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "Granola orgánica premium",
+    "description": "Granola sin azúcar con frutos secos",
+    "category": "Cereales",
+    "price": 14000.0,
+    "imageUrl": "https://cdn.example.com/granola-premium.jpg"
+  }'
+```
+
+### Deactivate a product
+
+```
+DELETE /api/admin/products/{id}
+```
+
+Marks the product as inactive (soft delete). The product is not removed from the database.
+
+**Response**
+
+```json
+{
+  "error": false,
+  "data": "Producto desactivado"
+}
+```
+
+### Toggle active status
+
+```
+PATCH /api/admin/products/{id}/status
+```
+
+Flips the product's `active` flag. If the product is currently active it becomes inactive, and vice versa.
+
+**Response** — returns the updated `AdminProductResponse`.
+
+---
+
+## Product lot endpoints
+
+Product lots track physical stock arrivals and drive the `stockQuantity` shown on each product.
+
+### List lots
+
+```
+GET /api/admin/lots
+```
+
+| Query param | Type | Required | Notes |
+|---|---|---|---|
+| `productId` | string | No | Filter lots by product ID |
+
+### Create a lot
+
+```
+POST /api/admin/lots
+```
+
+**Request body** (`ProductLotRequest`)
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `productId` | string | Yes | ID of the product this lot belongs to |
+| `supplierId` | string | Yes | ID of the supplier |
+| `entryDate` | string (ISO date) | Yes | Date the lot arrived (`YYYY-MM-DD`) |
+| `quantity` | integer | Yes | Must be ≥ 1 |
+| `unitValue` | number | Yes | Must be ≥ 0 |
+
+**Example**
+
+<Tabs>
+  <Tab title="curl">
+    ```bash
+    curl -X POST https://api.example.com/api/admin/lots \
+      -H "Authorization: Bearer <admin-token>" \
+      -H "Content-Type: application/json" \
+      -d '{
+        "productId": "64a1f...",
+        "supplierId": "64b2e...",
+        "entryDate": "2025-05-01",
+        "quantity": 100,
+        "unitValue": 8500.0
+      }'
+    ```
+  </Tab>
+</Tabs>
+
+### Update a lot
+
+```
+PUT /api/admin/lots/{id}
+```
+
+Replaces all fields of the lot. Uses the same `ProductLotRequest` body as the create endpoint.
+
+### Delete a lot
+
+```
+DELETE /api/admin/lots/{id}
+```
+
+Permanently removes the lot. The stock quantity of the associated product is recalculated.
+
+**Response**
+
+```json
+{
+  "error": false,
+  "data": "Lote eliminado"
+}
+```
+
+### View inventory summary
+
+```
+GET /api/admin/inventory
+```
+
+Returns a consolidated inventory view across all products.

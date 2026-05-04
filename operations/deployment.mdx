@@ -1,0 +1,176 @@
+---
+title: "Deploy Tienda Sana Backend"
+description: "Run Tienda Sana Backend locally with Gradle or package it as a Docker container. Covers prerequisites, startup commands, and ngrok setup."
+---
+
+Tienda Sana Backend is a Spring Boot application built with Java 17. You can run it directly from source using the Gradle wrapper, or build and ship it as a Docker image. This page walks through both paths.
+
+## Prerequisites
+
+Before starting, make sure you have the following installed:
+
+- **Java 17** — the project targets `sourceCompatibility = '17'`
+- **MongoDB** — a local instance on the default port, or a MongoDB Atlas connection string
+- **ngrok** (optional) — only needed if you want MercadoPago to deliver webhooks to your local machine
+
+## Run locally with Gradle
+
+<Steps>
+  <Step title="Set required environment variables">
+    Export the minimum variables needed to start the app. The values below work for a local development setup.
+
+    <Tabs>
+      <Tab title="Windows (PowerShell)">
+        ```powershell
+        $env:MONGODB_URI="mongodb://localhost:27017/tienda_sana"
+        $env:CLOUDINARY_API_SECRET="your-cloudinary-secret"
+        $env:MERCADOPAGO_ACCESS_TOKEN="your-mp-token"
+        $env:MERCADOPAGO_FRONTEND_BASE_URL="http://localhost:4200"
+        $env:MERCADOPAGO_WEBHOOK_BASE_URL="http://localhost:8080"
+        ```
+      </Tab>
+      <Tab title="Linux / macOS">
+        ```bash
+        export MONGODB_URI="mongodb://localhost:27017/tienda_sana"
+        export CLOUDINARY_API_SECRET="your-cloudinary-secret"
+        export MERCADOPAGO_ACCESS_TOKEN="your-mp-token"
+        export MERCADOPAGO_FRONTEND_BASE_URL="http://localhost:4200"
+        export MERCADOPAGO_WEBHOOK_BASE_URL="http://localhost:8080"
+        ```
+      </Tab>
+    </Tabs>
+  </Step>
+
+  <Step title="Start the server">
+    Run the Gradle wrapper from the project root.
+
+    <Tabs>
+      <Tab title="Windows (PowerShell)">
+        ```powershell
+        .\gradlew.bat bootRun
+        ```
+      </Tab>
+      <Tab title="Linux / macOS">
+        ```bash
+        ./gradlew bootRun
+        ```
+      </Tab>
+    </Tabs>
+
+    The server starts on port `8080` by default. You can override this with the `PORT` environment variable.
+  </Step>
+
+  <Step title="Verify the server is running">
+    Open `http://localhost:8080/actuator/health` in your browser or run:
+
+    ```bash
+    curl http://localhost:8080/actuator/health
+    ```
+
+    You should receive a JSON response with `"status": "UP"`.
+  </Step>
+</Steps>
+
+## Seed demo data
+
+The project includes a Gradle task that inserts demo accounts, products, and tables into MongoDB and validates the connection.
+
+<Tabs>
+  <Tab title="Windows (PowerShell)">
+    ```powershell
+    .\gradlew.bat seedMongo
+    ```
+  </Tab>
+  <Tab title="Linux / macOS">
+    ```bash
+    ./gradlew seedMongo
+    ```
+  </Tab>
+</Tabs>
+
+<Note>
+  The `seedMongo` task reads `MONGODB_URI` from your environment. If the variable is not set, it defaults to `mongodb://localhost:27017/tienda_sana`.
+</Note>
+
+## Build and run with Docker
+
+The Dockerfile uses a two-stage build:
+
+1. **Build stage** — `gradle:8.10.2-jdk17` compiles the project and produces a fat JAR with `bootJar`, skipping tests.
+2. **Runtime stage** — `eclipse-temurin:17-jre` runs the JAR. The final image is smaller because it does not include the full JDK or Gradle.
+
+<Steps>
+  <Step title="Build the image">
+    ```bash
+    docker build -t tienda-sana-backend .
+    ```
+  </Step>
+
+  <Step title="Run the container">
+    <CodeGroup>
+      ```bash Minimal (local Mongo)
+      docker run -p 8080:8080 \
+        -e MONGODB_URI="mongodb://host.docker.internal:27017/tienda_sana" \
+        tienda-sana-backend
+      ```
+
+      ```bash Full configuration
+      docker run -p 8080:8080 \
+        -e MONGODB_URI="mongodb+srv://user:pass@cluster.mongodb.net/tienda_sana" \
+        -e CLOUDINARY_CLOUD_NAME="your-cloud-name" \
+        -e CLOUDINARY_API_KEY="your-api-key" \
+        -e CLOUDINARY_API_SECRET="your-api-secret" \
+        -e MERCADOPAGO_ACCESS_TOKEN="your-mp-token" \
+        -e MERCADOPAGO_FRONTEND_BASE_URL="https://your-frontend.com" \
+        -e MERCADOPAGO_WEBHOOK_BASE_URL="https://your-backend.com" \
+        -e SMTP_USERNAME="your-email@gmail.com" \
+        -e SMTP_PASSWORD="your-app-password" \
+        -e CORS_ALLOWED_ORIGINS="https://your-frontend.com" \
+        tienda-sana-backend
+      ```
+    </CodeGroup>
+
+    The container exposes port `8080`. Map it to any host port you prefer with `-p <host-port>:8080`.
+  </Step>
+</Steps>
+
+## Expose webhooks with ngrok
+
+MercadoPago needs a publicly reachable URL to deliver payment notifications. During local development, use ngrok to tunnel to your machine.
+
+<Steps>
+  <Step title="Start the backend">
+    Make sure the server is already running on port `8080`.
+  </Step>
+
+  <Step title="Start ngrok">
+    ```bash
+    ngrok http 8080
+    ```
+
+    ngrok prints a public URL like `https://abc123.ngrok-free.app`. Copy it.
+  </Step>
+
+  <Step title="Update the webhook URL">
+    Set `MERCADOPAGO_WEBHOOK_BASE_URL` to the ngrok URL and restart the backend.
+
+    <Tabs>
+      <Tab title="Windows (PowerShell)">
+        ```powershell
+        $env:MERCADOPAGO_WEBHOOK_BASE_URL="https://abc123.ngrok-free.app"
+        .\gradlew.bat bootRun
+        ```
+      </Tab>
+      <Tab title="Linux / macOS">
+        ```bash
+        export MERCADOPAGO_WEBHOOK_BASE_URL="https://abc123.ngrok-free.app"
+        ./gradlew bootRun
+        ```
+      </Tab>
+    </Tabs>
+  </Step>
+</Steps>
+
+<Warning>
+  ngrok URLs change every time you restart the tunnel (on the free plan). Remember to update `MERCADOPAGO_WEBHOOK_BASE_URL` and restart the backend each time.
+</Warning>

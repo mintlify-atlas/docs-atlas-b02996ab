@@ -1,0 +1,251 @@
+---
+title: "Shopping cart API endpoints"
+description: "Reference for /api/cliente/carrito endpoints to add, edit, remove, and list cart items. All require a valid CLIENTE JWT bearer token."
+---
+
+The `/api/cliente/carrito` endpoints manage the shopping cart for an authenticated client. All requests require a valid JWT bearer token in the `Authorization` header.
+
+<Note>
+  Users can only access their own cart. The `idUsuario` in the request body and the `emailUsuario` path parameter must correspond to the authenticated user's account. Requests for another user's cart return `403 Forbidden`.
+</Note>
+
+---
+
+## PUT /api/cliente/carrito/add-item
+
+Add a product to the authenticated user's cart. If the product is already in the cart, its quantity is updated.
+
+### Request body
+
+<ParamField body="idUsuario" type="string" required>
+  The ID (email) of the user whose cart to update. Must match the authenticated user.
+</ParamField>
+
+<ParamField body="idProducto" type="string" required>
+  The ID of the product to add.
+</ParamField>
+
+<ParamField body="cantidad" type="number" required>
+  The quantity to add. Must be at least 1.
+</ParamField>
+
+### Response
+
+<ResponseField name="error" type="boolean" required>
+  `false` on success.
+</ResponseField>
+
+<ResponseField name="reply" type="string">
+  The shopping cart ID.
+</ResponseField>
+
+### Example
+
+```bash
+curl -X PUT https://api.example.com/api/cliente/carrito/add-item \
+  -H "Authorization: Bearer <your-token>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "idUsuario": "ana@example.com",
+    "idProducto": "64b1c2d3e4f5a60012345678",
+    "cantidad": 2
+  }'
+```
+
+```json
+{
+  "error": false,
+  "reply": "64c0a1b2c3d4e50023456789"
+}
+```
+
+---
+
+## PUT /api/cliente/carrito/edit-item
+
+Update the quantity of an existing item in the cart.
+
+### Request body
+
+<ParamField body="idUsuario" type="string" required>
+  The ID (email) of the user whose cart to update. Must match the authenticated user.
+</ParamField>
+
+<ParamField body="idProducto" type="string" required>
+  The ID of the product to update.
+</ParamField>
+
+<ParamField body="cantidad" type="number" required>
+  The new quantity. Must be at least 1.
+</ParamField>
+
+### Response
+
+<ResponseField name="error" type="boolean" required>
+  `false` on success.
+</ResponseField>
+
+<ResponseField name="reply" type="string">
+  The shopping cart ID.
+</ResponseField>
+
+### Example
+
+```bash
+curl -X PUT https://api.example.com/api/cliente/carrito/edit-item \
+  -H "Authorization: Bearer <your-token>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "idUsuario": "ana@example.com",
+    "idProducto": "64b1c2d3e4f5a60012345678",
+    "cantidad": 5
+  }'
+```
+
+```json
+{
+  "error": false,
+  "reply": "64c0a1b2c3d4e50023456789"
+}
+```
+
+---
+
+## DELETE /api/cliente/carrito/delete-item
+
+Remove a single product from the cart.
+
+### Request body
+
+<ParamField body="idUsuario" type="string" required>
+  The ID (email) of the user whose cart to update. Must match the authenticated user.
+</ParamField>
+
+<ParamField body="idProducto" type="string" required>
+  The ID of the product to remove.
+</ParamField>
+
+### Response
+
+<ResponseField name="error" type="boolean" required>
+  `false` on success.
+</ResponseField>
+
+<ResponseField name="reply" type="string">
+  The shopping cart ID.
+</ResponseField>
+
+### Example
+
+```bash
+curl -X DELETE https://api.example.com/api/cliente/carrito/delete-item \
+  -H "Authorization: Bearer <your-token>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "idUsuario": "ana@example.com",
+    "idProducto": "64b1c2d3e4f5a60012345678"
+  }'
+```
+
+```json
+{
+  "error": false,
+  "reply": "64c0a1b2c3d4e50023456789"
+}
+```
+
+---
+
+## DELETE /api/cliente/carrito/clear-all-items
+
+Remove all items from the authenticated user's cart. No request body is needed — the cart is identified by the authenticated user's token.
+
+### Response
+
+<ResponseField name="error" type="boolean" required>
+  `false` on success.
+</ResponseField>
+
+<ResponseField name="reply" type="string">
+  Confirmation message indicating all items were removed.
+</ResponseField>
+
+### Example
+
+```bash
+curl -X DELETE https://api.example.com/api/cliente/carrito/clear-all-items \
+  -H "Authorization: Bearer <your-token>"
+```
+
+```json
+{
+  "error": false,
+  "reply": "Todos los items del carrito han sido eliminados."
+}
+```
+
+---
+
+## GET /api/cliente/carrito/get-items/{emailUsuario}
+
+Retrieve all items currently in the cart for the given user.
+
+### Path parameters
+
+<ParamField path="emailUsuario" type="string" required>
+  The email address of the user whose cart to retrieve. Must match the authenticated user.
+</ParamField>
+
+### Response
+
+<ResponseField name="error" type="boolean" required>
+  `false` on success.
+</ResponseField>
+
+<ResponseField name="reply" type="object[]">
+  Array of cart items. Each item has the following fields:
+
+  <Expandable title="VistaItemCarritoDTO properties">
+    <ResponseField name="idProducto" type="string">
+      The product ID.
+    </ResponseField>
+    <ResponseField name="nombreProducto" type="string">
+      The product name.
+    </ResponseField>
+    <ResponseField name="categoria" type="string">
+      The product category.
+    </ResponseField>
+    <ResponseField name="precio" type="number">
+      Unit price of the product.
+    </ResponseField>
+    <ResponseField name="cantidad" type="number">
+      Quantity in the cart.
+    </ResponseField>
+    <ResponseField name="total" type="number">
+      Line total (`precio × cantidad`).
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### Example
+
+```bash
+curl -X GET https://api.example.com/api/cliente/carrito/get-items/ana@example.com \
+  -H "Authorization: Bearer <your-token>"
+```
+
+```json
+{
+  "error": false,
+  "reply": [
+    {
+      "idProducto": "64b1c2d3e4f5a60012345678",
+      "nombreProducto": "Granola Orgánica",
+      "categoria": "Cereales",
+      "precio": 18500.0,
+      "cantidad": 2,
+      "total": 37000.0
+    }
+  ]
+}
+```

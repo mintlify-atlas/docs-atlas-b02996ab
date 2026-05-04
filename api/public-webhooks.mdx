@@ -1,0 +1,143 @@
+---
+title: "MercadoPago webhook endpoints"
+description: "Tienda Sana exposes two public webhook endpoints that receive payment status notifications from MercadoPago for orders and reservations."
+---
+
+When a customer completes a payment through MercadoPago, the payment platform sends an HTTP POST notification to your server. Tienda Sana exposes two separate webhook endpoints for this: one for product order payments and one for table reservation payments.
+
+These endpoints are public — no authentication is required, because MercadoPago calls them directly.
+
+<Warning>
+  Webhook URLs must be publicly reachable from the internet. A URL like `http://localhost:8080` will not work in production. For local development, use a tunneling tool such as [ngrok](https://ngrok.com) to expose your server.
+</Warning>
+
+---
+
+## Configuring the webhook URL
+
+Set the `MERCADOPAGO_WEBHOOK_BASE_URL` environment variable to the public base URL of your server before registering webhook URLs in the MercadoPago dashboard.
+
+```bash
+MERCADOPAGO_WEBHOOK_BASE_URL=https://your-public-domain.com
+```
+
+The full webhook URLs you register in MercadoPago will then be:
+
+| Event type     | URL                                                              |
+|----------------|------------------------------------------------------------------|
+| Product order  | `https://your-public-domain.com/api/public/venta/receive-notification`   |
+| Reservation    | `https://your-public-domain.com/api/public/reserva/receive-notification` |
+
+<Note>
+  For local development with ngrok, run `ngrok http 8080` and use the generated HTTPS URL as `MERCADOPAGO_WEBHOOK_BASE_URL`.
+</Note>
+
+---
+
+## POST /api/public/venta/receive-notification
+
+Receives a payment status notification from MercadoPago for a product order (venta). The server processes the notification asynchronously and always returns a `200 OK` acknowledgement.
+
+### Request body
+
+MercadoPago sends a JSON object as the request body. The shape follows the standard MercadoPago webhook format:
+
+<ParamField body="id" type="string | number">
+  Notification ID assigned by MercadoPago.
+</ParamField>
+<ParamField body="type" type="string">
+  Event type. For payment notifications this is `"payment"`.
+</ParamField>
+<ParamField body="data" type="object">
+  Object containing the resource identifier.
+  <Expandable title="data">
+    <ParamField body="id" type="string">
+      ID of the payment resource to look up via the MercadoPago API.
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+### Response
+
+<ResponseField name="error" type="boolean">
+  Always `false`.
+</ResponseField>
+<ResponseField name="reply" type="string">
+  Always `"Notification received"`.
+</ResponseField>
+
+### Example
+
+```bash
+curl -X POST "https://your-public-domain.com/api/public/venta/receive-notification" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "id": 112233445566,
+    "type": "payment",
+    "data": {
+      "id": "98765432"
+    }
+  }'
+```
+
+```json
+{
+  "error": false,
+  "reply": "Notification received"
+}
+```
+
+---
+
+## POST /api/public/reserva/receive-notification
+
+Receives a payment status notification from MercadoPago for a table reservation (reserva). Behaves identically to the order endpoint — the server processes the notification and returns a `200 OK` acknowledgement.
+
+### Request body
+
+Same shape as `/api/public/venta/receive-notification`.
+
+<ParamField body="id" type="string | number">
+  Notification ID assigned by MercadoPago.
+</ParamField>
+<ParamField body="type" type="string">
+  Event type. For payment notifications this is `"payment"`.
+</ParamField>
+<ParamField body="data" type="object">
+  Object containing the resource identifier.
+  <Expandable title="data">
+    <ParamField body="id" type="string">
+      ID of the payment resource to look up via the MercadoPago API.
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+### Response
+
+<ResponseField name="error" type="boolean">
+  Always `false`.
+</ResponseField>
+<ResponseField name="reply" type="string">
+  Always `"Notification received"`.
+</ResponseField>
+
+### Example
+
+```bash
+curl -X POST "https://your-public-domain.com/api/public/reserva/receive-notification" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "id": 998877665544,
+    "type": "payment",
+    "data": {
+      "id": "12345678"
+    }
+  }'
+```
+
+```json
+{
+  "error": false,
+  "reply": "Notification received"
+}
+```

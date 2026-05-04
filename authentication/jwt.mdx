@@ -1,0 +1,136 @@
+---
+title: "JWT tokens in Tienda Sana Backend"
+description: "Tienda Sana Backend issues HS256 JWT tokens on login. This page explains the token structure, claims, and how to refresh or recover access."
+---
+
+Tienda Sana Backend uses JSON Web Tokens (JWT) signed with the HS256 algorithm. Every token is self-contained: it carries the user's identity and role, so the server can authorize requests without looking up a session. Tokens are issued on login and expire after 8 hours.
+
+## Obtaining a token
+
+Call `POST /api/auth/login` with a valid email and password:
+
+```bash
+curl -X POST https://api.example.com/api/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"email": "ana@example.com", "contrasenia": "secret123"}'
+```
+
+A successful response wraps a `TokenDTO` inside the standard `MessageDTO` envelope:
+
+```json
+{
+  "error": false,
+  "reply": {
+    "token": "eyJhbGciOiJIUzI1NiJ9.eyJyb2wiOiJDTElFTlRFIiwic3ViIjoiYW5hQGV4YW1wbGUuY29tIiwiaWF0IjoxNzE0ODI0MDAwLCJleHAiOjE3MTQ4NTI4MDB9.abc123sig"
+  }
+}
+```
+
+Store the `token` string — you will use it as your bearer token for all authenticated requests.
+
+## Token structure
+
+A JWT has three Base64URL-encoded parts separated by dots: **header**, **payload**, and **signature**.
+
+### Header
+
+```json
+{
+  "alg": "HS256",
+  "typ": "JWT"
+}
+```
+
+### Payload (claims)
+
+```json
+{
+  "rol": "CLIENTE",
+  "sub": "ana@example.com",
+  "iat": 1714824000,
+  "exp": 1714852800
+}
+```
+
+| Claim | Description |
+|---|---|
+| `sub` | The user's email address (subject) |
+| `rol` | The user's role — either `CLIENTE` or `ADMIN` |
+| `iat` | Issued-at timestamp (Unix seconds) |
+| `exp` | Expiration timestamp (Unix seconds) — 8 hours after `iat` |
+
+### Signature
+
+The signature is computed with HMAC-SHA256 using a secret key stored server-side. You cannot verify tokens without the server's secret.
+
+<Note>
+  Tokens are stateless — the server does not store sessions. Expiry and role claims are read directly from the token on every request.
+</Note>
+
+## Password recovery
+
+If a user forgets their password, the recovery flow requires two steps:
+
+<Steps>
+  <Step title="Request a recovery code">
+    Send the user's email as a path parameter. The API emails a 6-digit verification code.
+
+    ```bash
+    curl -X PUT https://api.example.com/api/auth/send-recover/ana@example.com
+    ```
+  </Step>
+
+  <Step title="Set a new password">
+    Submit the email, verification code, and new password together:
+
+    ```bash
+    curl -X PUT https://api.example.com/api/auth/change-password \
+      -H "Content-Type: application/json" \
+      -d '{
+        "email": "ana@example.com",
+        "nuevaContrasenia": "newSecret99",
+        "codigoVerificacion": "738291"
+      }'
+    ```
+
+    A successful response returns the account ID and `"error": false`.
+  </Step>
+</Steps>
+
+## Account reactivation
+
+If a user's account is inactive (for example, the original verification code expired before they could use it), you can trigger a new code:
+
+<Steps>
+  <Step title="Resend the validation code">
+    ```bash
+    curl -X PUT https://api.example.com/api/auth/resend-validation/ana@example.com
+    ```
+  </Step>
+
+  <Step title="Activate the account">
+    ```bash
+    curl -X PUT https://api.example.com/api/auth/validate-account \
+      -H "Content-Type: application/json" \
+      -d '{
+        "email": "ana@example.com",
+        "codigoVerificacionRegistro": "483921"
+      }'
+    ```
+  </Step>
+</Steps>
+
+<Warning>
+  All `/api/auth/**` endpoints are public and require no token. Do not expose recovery codes in logs or client-side storage.
+</Warning>
+
+## Related pages
+
+<CardGroup cols={2}>
+  <Card title="Authentication overview" icon="lock" href="/authentication/overview">
+    The full registration-to-token flow
+  </Card>
+  <Card title="Roles and access control" icon="shield-halved" href="/authentication/roles">
+    What each role can access
+  </Card>
+</CardGroup>

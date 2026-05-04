@@ -1,0 +1,162 @@
+{
+  "projectType": "api-service",
+  "projectName": "Tienda Sana Backend",
+  "projectDescription": "A Spring Boot REST API powering a healthy food store and restaurant, supporting product browsing, shopping cart, table reservations, MercadoPago payments, AI-powered combo recommendations, and an admin analytics dashboard.",
+  "theme": "luma",
+  "primaryColor": "#2ECC71",
+  "lightColor": "#A9F0C8",
+  "darkColor": "#1A7A44",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "quickstart",
+              "configuration"
+            ]
+          },
+          {
+            "group": "Authentication",
+            "pages": [
+              "authentication/overview",
+              "authentication/jwt",
+              "authentication/roles"
+            ]
+          },
+          {
+            "group": "Core Features",
+            "pages": [
+              "features/products",
+              "features/tables-reservations",
+              "features/shopping-cart",
+              "features/payments",
+              "features/ai-recommendations"
+            ]
+          },
+          {
+            "group": "Admin Guide",
+            "pages": [
+              "admin/overview",
+              "admin/product-management",
+              "admin/table-management",
+              "admin/supplier-management",
+              "admin/analytics"
+            ]
+          },
+          {
+            "group": "Operations",
+            "pages": [
+              "operations/deployment",
+              "operations/environment-variables",
+              "operations/monitoring"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "API Reference",
+        "groups": [
+          {
+            "group": "Public Endpoints",
+            "pages": [
+              "api/public-products",
+              "api/public-tables",
+              "api/public-webhooks"
+            ]
+          },
+          {
+            "group": "Authentication",
+            "pages": [
+              "api/auth-endpoints"
+            ]
+          },
+          {
+            "group": "Client Endpoints",
+            "pages": [
+              "api/client-account",
+              "api/client-cart",
+              "api/client-orders",
+              "api/client-reservations"
+            ]
+          },
+          {
+            "group": "Admin Endpoints",
+            "pages": [
+              "api/admin-products",
+              "api/admin-tables-suppliers",
+              "api/admin-analytics"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "JWT-based authentication with CLIENTE and ADMIN roles",
+    "Product catalog with categories, filtering, pagination, and image uploads via Cloudinary",
+    "Restaurant table browsing and time-slot reservation management",
+    "Shopping cart with add, edit, remove, and checkout flows",
+    "MercadoPago payment integration for both product orders and table reservations",
+    "AI-powered combo recommendations using DeepSeek with a rule-based fallback",
+    "Admin analytics dashboard with KPIs, sales trends, reservation stats, and product/table performance",
+    "Admin CRUD for products, tables, suppliers, and inventory lots",
+    "Rate limiting via Bucket4j and Prometheus metrics via Micrometer",
+    "Docker-ready deployment with environment-variable-driven configuration"
+  ],
+  "publicApiSurface": [
+    "POST /api/auth/login",
+    "POST /api/auth/create-account",
+    "PUT /api/auth/validate-account",
+    "PUT /api/auth/send-recover/{email}",
+    "PUT /api/auth/change-password",
+    "GET /api/public/productos/get-all/{pagina}",
+    "GET /api/public/productos/get-info/{id}",
+    "POST /api/public/productos/filter-products",
+    "GET /api/public/mesas/get-all/{pagina}",
+    "GET /api/public/mesas/get-info/{id}",
+    "GET /api/public/mesas/get-reserved-slots/{id}",
+    "POST /api/public/mesas/filter-tables",
+    "POST /api/public/ai/recommendations",
+    "POST /api/public/venta/receive-notification",
+    "POST /api/public/reserva/receive-notification",
+    "PUT /api/cliente/carrito/add-item",
+    "PUT /api/cliente/carrito/edit-item",
+    "DELETE /api/cliente/carrito/delete-item",
+    "DELETE /api/cliente/carrito/clear-all-items",
+    "GET /api/cliente/carrito/get-items/{emailUsuario}",
+    "POST /api/cliente/venta/create",
+    "POST /api/cliente/venta/make-payment/{ventaProductoId}",
+    "POST /api/cliente/venta/refund/{ventaProductoId}",
+    "DELETE /api/cliente/venta/cancel/{ventaProductoId}",
+    "GET /api/cliente/venta/history/{emailUsuario}",
+    "POST /api/cliente/reserva/create",
+    "POST /api/cliente/reserva/create-direct",
+    "POST /api/cliente/reserva/make-payment/{reservaId}",
+    "DELETE /api/cliente/reserva/cancel/{reservaId}",
+    "GET /api/cliente/reserva/history/{emailUsuario}",
+    "GET /api/account/get/{email}",
+    "PUT /api/account/update-account",
+    "DELETE /api/account/delete/{email}",
+    "GET /api/admin/products",
+    "POST /api/admin/products",
+    "PUT /api/admin/products/{id}",
+    "DELETE /api/admin/products/{id}",
+    "GET /api/admin/tables",
+    "POST /api/admin/tables",
+    "PUT /api/admin/tables/{id}",
+    "PATCH /api/admin/tables/{id}/status",
+    "GET /api/admin/suppliers",
+    "POST /api/admin/suppliers",
+    "PUT /api/admin/suppliers/{id}",
+    "DELETE /api/admin/suppliers/{id}",
+    "GET /api/admin/analytics/dashboard",
+    "GET /api/admin/analytics/sales",
+    "GET /api/admin/analytics/reservations",
+    "GET /api/admin/analytics/product-performance",
+    "GET /api/admin/analytics/table-performance"
+  ]
+}

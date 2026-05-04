@@ -1,0 +1,110 @@
+---
+title: "Monitor Tienda Sana Backend with Actuator and Prometheus"
+description: "Tienda Sana Backend exposes Spring Boot Actuator health and Prometheus metrics endpoints for real-time observability and alerting."
+---
+
+Tienda Sana Backend ships with Spring Boot Actuator and the Micrometer Prometheus registry enabled out of the box. All metrics are tagged with the application name, so you can filter dashboards and alerts to this service without extra configuration.
+
+## Health check
+
+```
+GET /actuator/health
+```
+
+The health endpoint is publicly accessible and returns the overall application status along with component-level details.
+
+**Example response:**
+
+```json
+{
+  "status": "UP",
+  "components": {
+    "mongo": {
+      "status": "UP",
+      "details": {
+        "version": "7.0.x"
+      }
+    },
+    "diskSpace": {
+      "status": "UP"
+    }
+  }
+}
+```
+
+`management.endpoint.health.show-details=always` is set in `application.properties`, so details are always included in the response — no authentication needed to read them.
+
+## Prometheus metrics
+
+```
+GET /actuator/prometheus
+```
+
+This endpoint returns all metrics in Prometheus text exposition format. Every metric is tagged with:
+
+```
+application="tienda-sana"
+```
+
+Use this tag in Prometheus queries to scope results to this service.
+
+**Example scrape config:**
+
+```yaml
+scrape_configs:
+  - job_name: tienda-sana-backend
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets:
+          - localhost:8080
+```
+
+If you change the `PORT` environment variable, update `targets` accordingly. The management server runs on the same port as the main server (`management.server.port=${PORT:8080}`).
+
+## Other Actuator endpoints
+
+All Actuator endpoints are exposed at `/actuator/**`:
+
+```
+management.endpoints.web.exposure.include=*
+```
+
+This includes endpoints such as `/actuator/info`, `/actuator/metrics`, `/actuator/env`, and others. In production, consider restricting access to these endpoints at your reverse proxy or load balancer.
+
+<Warning>
+  `management.endpoints.web.exposure.include=*` exposes all endpoints, including sensitive ones like `/actuator/env`. Restrict access to `/actuator/**` (except `/actuator/health`) to internal networks or authenticated clients in production.
+</Warning>
+
+## Rate limiting
+
+All API requests pass through a Bucket4j rate limiter applied globally to `/**`. The bucket allows **80 requests per minute** with a greedy refill strategy, meaning tokens refill continuously rather than in a single burst at the top of each minute.
+
+When a request is allowed, the response includes:
+
+```
+X-Rate-Limit-Remaining: <remaining tokens>
+```
+
+When the limit is exceeded, the server returns `429 Too Many Requests` with:
+
+```
+X-Rate-Limit-Retry-After-Seconds: <seconds until refill>
+```
+
+## Tomcat thread pool
+
+The embedded Tomcat server is configured with the following thread pool settings:
+
+| Setting | Value |
+|---|---|
+| `server.tomcat.threads.max` | `50` |
+| `server.tomcat.threads.min-spare` | `10` |
+| `server.tomcat.accept-count` | `20` |
+
+The `accept-count` of 20 is the maximum number of requests queued when all threads are busy. Requests beyond this limit are rejected immediately rather than waiting indefinitely, which keeps latency predictable under heavy load.
+
+These values appear in the `tomcat_threads_*` family of metrics exposed at `/actuator/prometheus`.
+
+<Note>
+  The management port shares the same value as the main server port. If you set `PORT=9090`, both the application and all Actuator endpoints (including `/actuator/prometheus`) will be available on port `9090`.
+</Note>

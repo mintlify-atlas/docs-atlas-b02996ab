@@ -1,0 +1,487 @@
+---
+title: "Admin tables and suppliers API endpoints"
+description: "Reference for /api/admin/tables and /api/admin/suppliers endpoints. Requires ADMIN role JWT to create, update, and manage resources."
+---
+
+These endpoints let administrators manage restaurant tables and product suppliers. Tables define the physical seats available for reservations. Suppliers are the vendors that provide inventory for product lots.
+
+<Warning>
+  All endpoints on this page require an `Authorization: Bearer <admin-token>` header where the token carries the `ADMIN` role. Requests with a missing, expired, or non-admin token receive `403 Forbidden`.
+</Warning>
+
+All responses use the standard envelope:
+
+```json
+{
+  "error": false,
+  "reply": <payload>
+}
+```
+
+---
+
+## Restaurant tables
+
+### GET /api/admin/tables
+
+Return all restaurant tables, including those hidden from clients.
+
+```bash
+curl https://api.example.com/api/admin/tables \
+  -H "Authorization: Bearer <admin-token>"
+```
+
+#### Response
+
+`reply` is an array of `RestaurantTableResponse` objects.
+
+<ResponseField name="reply[].id" type="string">
+  Unique table identifier.
+</ResponseField>
+
+<ResponseField name="reply[].nombre" type="string">
+  Display name of the table.
+</ResponseField>
+
+<ResponseField name="reply[].estado" type="string">
+  Current status of the table. One of `AVAILABLE`, `RESERVED`, or `OCCUPIED`.
+</ResponseField>
+
+<ResponseField name="reply[].localidad" type="string">
+  Location or section where the table is situated (e.g. `"Terraza"`, `"Salón Principal"`).
+</ResponseField>
+
+<ResponseField name="reply[].precioReserva" type="number">
+  Price charged to the client to reserve this table.
+</ResponseField>
+
+<ResponseField name="reply[].capacidad" type="integer">
+  Maximum number of guests the table accommodates.
+</ResponseField>
+
+<ResponseField name="reply[].duracionReservaMinutos" type="integer">
+  Duration of a reservation slot in minutes.
+</ResponseField>
+
+<ResponseField name="reply[].imagen" type="string">
+  Absolute URL of the table's photo.
+</ResponseField>
+
+<ResponseField name="reply[].visibleToClient" type="boolean">
+  Whether the table is listed in the client-facing catalog.
+</ResponseField>
+
+```json
+{
+  "error": false,
+  "reply": [
+    {
+      "id": "mesa_01",
+      "nombre": "Mesa del Jardín",
+      "estado": "AVAILABLE",
+      "localidad": "Terraza",
+      "precioReserva": 15000.0,
+      "capacidad": 4,
+      "duracionReservaMinutos": 90,
+      "imagen": "https://cdn.example.com/mesas/01.jpg",
+      "visibleToClient": true
+    }
+  ]
+}
+```
+
+---
+
+### POST /api/admin/tables
+
+Create a new restaurant table.
+
+#### Request body
+
+<ParamField body="nombre" type="string" required>
+  Display name of the table. Maximum 200 characters.
+</ParamField>
+
+<ParamField body="estado" type="string" required>
+  Initial operational status. One of `AVAILABLE`, `RESERVED`, or `OCCUPIED`.
+</ParamField>
+
+<ParamField body="localidad" type="string" required>
+  Location or section label. Maximum 120 characters.
+</ParamField>
+
+<ParamField body="precioReserva" type="number" required>
+  Reservation price. Minimum: `0`.
+</ParamField>
+
+<ParamField body="capacidad" type="integer" required>
+  Maximum guest capacity. Minimum: `1`.
+</ParamField>
+
+<ParamField body="duracionReservaMinutos" type="integer" required>
+  Length of a reservation slot in minutes. Minimum: `30`.
+</ParamField>
+
+<ParamField body="imagen" type="string" required>
+  Absolute image URL. Must match `^https?://.+`. Maximum 2000 characters.
+</ParamField>
+
+<ParamField body="visibleToClient" type="boolean" required>
+  Set to `true` to show the table in the client catalog immediately.
+</ParamField>
+
+#### Response
+
+`reply` is the created `RestaurantTableResponse` object.
+
+```bash
+curl -X POST https://api.example.com/api/admin/tables \
+  -H "Authorization: Bearer <admin-token>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "nombre": "Mesa del Jardín",
+    "estado": "AVAILABLE",
+    "localidad": "Terraza",
+    "precioReserva": 15000,
+    "capacidad": 4,
+    "duracionReservaMinutos": 90,
+    "imagen": "https://cdn.example.com/mesas/01.jpg",
+    "visibleToClient": true
+  }'
+```
+
+```json
+{
+  "error": false,
+  "reply": {
+    "id": "mesa_01",
+    "nombre": "Mesa del Jardín",
+    "estado": "AVAILABLE",
+    "localidad": "Terraza",
+    "precioReserva": 15000.0,
+    "capacidad": 4,
+    "duracionReservaMinutos": 90,
+    "imagen": "https://cdn.example.com/mesas/01.jpg",
+    "visibleToClient": true
+  }
+}
+```
+
+---
+
+### PUT /api/admin/tables/{id}
+
+Replace all editable fields of an existing table. The request body is identical to `POST /api/admin/tables`.
+
+#### Path parameters
+
+<ParamField path="id" type="string" required>
+  ID of the table to update.
+</ParamField>
+
+#### Request body
+
+Same fields as [POST /api/admin/tables](#post-apiadmintables).
+
+#### Response
+
+`reply` is the updated `RestaurantTableResponse` object.
+
+```bash
+curl -X PUT https://api.example.com/api/admin/tables/mesa_01 \
+  -H "Authorization: Bearer <admin-token>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "nombre": "Mesa del Jardín VIP",
+    "estado": "AVAILABLE",
+    "localidad": "Terraza Privada",
+    "precioReserva": 20000,
+    "capacidad": 6,
+    "duracionReservaMinutos": 120,
+    "imagen": "https://cdn.example.com/mesas/01-vip.jpg",
+    "visibleToClient": true
+  }'
+```
+
+---
+
+### PATCH /api/admin/tables/{id}/status
+
+Update only the operational status of a table without changing any other fields.
+
+#### Path parameters
+
+<ParamField path="id" type="string" required>
+  ID of the table whose status is being updated.
+</ParamField>
+
+#### Request body
+
+<ParamField body="status" type="string" required>
+  New operational status. Must be one of:
+  - `AVAILABLE` — the table is open for reservations.
+  - `RESERVED` — the table has an active reservation.
+  - `OCCUPIED` — the table is currently in use.
+</ParamField>
+
+#### Response
+
+`reply` is the updated `RestaurantTableResponse` object.
+
+```bash
+curl -X PATCH https://api.example.com/api/admin/tables/mesa_01/status \
+  -H "Authorization: Bearer <admin-token>" \
+  -H "Content-Type: application/json" \
+  -d '{"status": "OCCUPIED"}'
+```
+
+```json
+{
+  "error": false,
+  "reply": {
+    "id": "mesa_01",
+    "nombre": "Mesa del Jardín",
+    "estado": "OCCUPIED",
+    "localidad": "Terraza",
+    "precioReserva": 15000.0,
+    "capacidad": 4,
+    "duracionReservaMinutos": 90,
+    "imagen": "https://cdn.example.com/mesas/01.jpg",
+    "visibleToClient": true
+  }
+}
+```
+
+---
+
+## Suppliers
+
+Suppliers represent the vendors who deliver products. They are linked to product lots to track the origin of each inventory entry.
+
+### GET /api/admin/suppliers
+
+Return all suppliers, including deactivated ones.
+
+```bash
+curl https://api.example.com/api/admin/suppliers \
+  -H "Authorization: Bearer <admin-token>"
+```
+
+#### Response
+
+`reply` is an array of `SupplierResponse` objects.
+
+<ResponseField name="reply[].id" type="string">
+  Unique supplier identifier.
+</ResponseField>
+
+<ResponseField name="reply[].category" type="string">
+  Product category this supplier covers.
+</ResponseField>
+
+<ResponseField name="reply[].name" type="string">
+  Supplier company or person name.
+</ResponseField>
+
+<ResponseField name="reply[].product" type="string">
+  Primary product or product line supplied (serialized as `"product"` in JSON).
+</ResponseField>
+
+<ResponseField name="reply[].contact" type="string">
+  Contact information such as a phone number or email address.
+</ResponseField>
+
+<ResponseField name="reply[].address" type="string">
+  Street address of the supplier.
+</ResponseField>
+
+<ResponseField name="reply[].city" type="string">
+  City where the supplier operates.
+</ResponseField>
+
+<ResponseField name="reply[].active" type="boolean">
+  Whether the supplier is currently active and eligible for new lot entries.
+</ResponseField>
+
+```json
+{
+  "error": false,
+  "reply": [
+    {
+      "id": "sup_01",
+      "category": "Cereales",
+      "name": "Granos del Valle S.A.S",
+      "product": "Avena y granola",
+      "contact": "+57 310 555 0101",
+      "address": "Calle 10 # 5-20",
+      "city": "Armenia",
+      "active": true
+    }
+  ]
+}
+```
+
+---
+
+### POST /api/admin/suppliers
+
+Create a new supplier.
+
+#### Request body
+
+<ParamField body="category" type="string" required>
+  Product category the supplier covers. Cannot be blank.
+</ParamField>
+
+<ParamField body="name" type="string" required>
+  Supplier name. Cannot be blank.
+</ParamField>
+
+<ParamField body="product" type="string" required>
+  Description of the product or product line supplied. Serialized as `"product"` in JSON. Cannot be blank.
+</ParamField>
+
+<ParamField body="contact" type="string" required>
+  Contact details (phone, email, etc.). Cannot be blank.
+</ParamField>
+
+<ParamField body="address" type="string" required>
+  Physical address. Cannot be blank.
+</ParamField>
+
+<ParamField body="city" type="string" required>
+  City. Cannot be blank.
+</ParamField>
+
+#### Response
+
+`reply` is the created `SupplierResponse` object.
+
+```bash
+curl -X POST https://api.example.com/api/admin/suppliers \
+  -H "Authorization: Bearer <admin-token>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "category": "Cereales",
+    "name": "Granos del Valle S.A.S",
+    "product": "Avena y granola",
+    "contact": "+57 310 555 0101",
+    "address": "Calle 10 # 5-20",
+    "city": "Armenia"
+  }'
+```
+
+```json
+{
+  "error": false,
+  "reply": {
+    "id": "sup_01",
+    "category": "Cereales",
+    "name": "Granos del Valle S.A.S",
+    "product": "Avena y granola",
+    "contact": "+57 310 555 0101",
+    "address": "Calle 10 # 5-20",
+    "city": "Armenia",
+    "active": true
+  }
+}
+```
+
+---
+
+### PUT /api/admin/suppliers/{id}
+
+Replace all editable fields of an existing supplier. The request body is identical to `POST /api/admin/suppliers`.
+
+#### Path parameters
+
+<ParamField path="id" type="string" required>
+  ID of the supplier to update.
+</ParamField>
+
+#### Request body
+
+Same fields as [POST /api/admin/suppliers](#post-apiadminsuppliers).
+
+#### Response
+
+`reply` is the updated `SupplierResponse` object.
+
+```bash
+curl -X PUT https://api.example.com/api/admin/suppliers/sup_01 \
+  -H "Authorization: Bearer <admin-token>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "category": "Cereales y Semillas",
+    "name": "Granos del Valle S.A.S",
+    "product": "Avena, granola y semillas",
+    "contact": "+57 310 555 0101",
+    "address": "Calle 10 # 5-20",
+    "city": "Armenia"
+  }'
+```
+
+---
+
+### DELETE /api/admin/suppliers/{id}
+
+Deactivate a supplier. The record is retained but `active` is set to `false`, preventing it from being linked to new lots.
+
+#### Path parameters
+
+<ParamField path="id" type="string" required>
+  ID of the supplier to deactivate.
+</ParamField>
+
+#### Response
+
+`reply` is a confirmation string.
+
+```bash
+curl -X DELETE https://api.example.com/api/admin/suppliers/sup_01 \
+  -H "Authorization: Bearer <admin-token>"
+```
+
+```json
+{
+  "error": false,
+  "reply": "Proveedor desactivado"
+}
+```
+
+---
+
+### PATCH /api/admin/suppliers/{id}/activate
+
+Reactivate a previously deactivated supplier.
+
+#### Path parameters
+
+<ParamField path="id" type="string" required>
+  ID of the supplier to reactivate.
+</ParamField>
+
+#### Response
+
+`reply` is the updated `SupplierResponse` object with `active` set to `true`.
+
+```bash
+curl -X PATCH https://api.example.com/api/admin/suppliers/sup_01/activate \
+  -H "Authorization: Bearer <admin-token>"
+```
+
+```json
+{
+  "error": false,
+  "reply": {
+    "id": "sup_01",
+    "category": "Cereales",
+    "name": "Granos del Valle S.A.S",
+    "product": "Avena y granola",
+    "contact": "+57 310 555 0101",
+    "address": "Calle 10 # 5-20",
+    "city": "Armenia",
+    "active": true
+  }
+}
+```

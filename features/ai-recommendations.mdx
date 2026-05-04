@@ -1,0 +1,158 @@
+---
+title: "AI-powered combo recommendations"
+description: "Tienda Sana uses DeepSeek to suggest product combos based on dietary goals, restrictions, budget, and time of day. No auth required."
+---
+
+The recommendations endpoint accepts user preferences and returns up to two product combos tailored to those preferences. No authentication is required. The backend queries in-stock active products and uses the DeepSeek language model to select and reason about the best combos. If the API key is not configured or the model call fails, a rule-based fallback selects the cheapest available products instead.
+
+---
+
+## Endpoint
+
+```
+POST /api/public/ai/recommendations
+```
+
+**No authentication required.**
+
+---
+
+## Request
+
+**Body (`AiRecommendationRequestDTO`):**
+
+| Field            | Type     | Constraints                  | Description                                                           |
+|------------------|----------|------------------------------|-----------------------------------------------------------------------|
+| `objetivo`       | `string` | max 120 characters, optional | Dietary or health goal (e.g., `"bajar de peso"`, `"ganar músculo"`)   |
+| `restriccion`    | `string` | max 120 characters, optional | Dietary restrictions (e.g., `"sin lactosa"`, `"vegano"`)              |
+| `presupuestoMax` | `number` | non-negative, optional       | Maximum budget — combos whose total exceeds this amount are deprioritized |
+| `momentoDia`     | `string` | max 80 characters, optional  | Time of day (e.g., `"desayuno"`, `"almuerzo"`, `"merienda"`)          |
+
+All fields are optional. You may send an empty object `{}` to receive general recommendations.
+
+---
+
+## Response
+
+**Body (`AiRecommendationResponseDTO`):**
+
+| Field            | Type     | Description                                                        |
+|------------------|----------|--------------------------------------------------------------------|
+| `recomendaciones`| `array`  | Up to 2 combo recommendations                                      |
+| `aviso`          | `string` | Disclaimer text (e.g., reminding users to check for allergens)     |
+| `origen`         | `string` | `"deepseek"` when the AI model was used; `"fallback_sin_api_key"` or `"fallback_por_error"` when the rule-based engine was used |
+
+Each combo in `recomendaciones` (`AiComboRecommendationDTO`):
+
+| Field            | Type     | Description                                               |
+|------------------|----------|-----------------------------------------------------------|
+| `titulo`         | `string` | Combo title                                               |
+| `razon`          | `string` | Explanation of why this combo was recommended             |
+| `precioEstimado` | `number` | Estimated total price of the combo (sum of product prices)|
+| `productos`      | `array`  | List of products in the combo                             |
+
+Each product in `productos` (`AiProductoRecomendadoDTO`):
+
+| Field           | Type     | Description                        |
+|-----------------|----------|------------------------------------|
+| `id`            | `string` | Product ID                         |
+| `nombre`        | `string` | Product name                       |
+| `categoria`     | `string` | Product category                   |
+| `imagen`        | `string` | Cloudinary image URL               |
+| `precioUnitario`| `number` | Unit price                         |
+
+---
+
+## Example
+
+<CodeGroup>
+
+```bash cURL
+curl -X POST https://your-api.example.com/api/public/ai/recommendations \
+  -H "Content-Type: application/json" \
+  -d '{
+    "objetivo": "bajar de peso",
+    "restriccion": "sin lactosa",
+    "presupuestoMax": 30000,
+    "momentoDia": "desayuno"
+  }'
+```
+
+```json Response
+{
+  "error": false,
+  "reply": {
+    "recomendaciones": [
+      {
+        "titulo": "Desayuno ligero sin lactosa",
+        "razon": "Combinación de fruta fresca y té bajo en calorías, ideal para empezar el día sin lactosa.",
+        "precioEstimado": 18500,
+        "productos": [
+          {
+            "id": "prod-001",
+            "nombre": "Manzana verde",
+            "categoria": "Frutas",
+            "imagen": "https://res.cloudinary.com/demo/image/upload/manzana.jpg",
+            "precioUnitario": 3500
+          },
+          {
+            "id": "prod-015",
+            "nombre": "Té verde matcha",
+            "categoria": "Té",
+            "imagen": "https://res.cloudinary.com/demo/image/upload/matcha.jpg",
+            "precioUnitario": 15000
+          }
+        ]
+      },
+      {
+        "titulo": "Combo energético matutino",
+        "razon": "Granola y frutos secos aportan energía sostenida sin productos lácteos.",
+        "precioEstimado": 25000,
+        "productos": [
+          {
+            "id": "prod-003",
+            "nombre": "Granola artesanal",
+            "categoria": "Cereales",
+            "imagen": "https://res.cloudinary.com/demo/image/upload/granola.jpg",
+            "precioUnitario": 12500
+          },
+          {
+            "id": "prod-008",
+            "nombre": "Mix de almendras",
+            "categoria": "Frutos secos",
+            "imagen": "https://res.cloudinary.com/demo/image/upload/almendras.jpg",
+            "precioUnitario": 12500
+          }
+        ]
+      }
+    ],
+    "aviso": "Sugerencias generadas por IA; verifica alergias e ingredientes antes de comprar.",
+    "origen": "deepseek"
+  }
+}
+```
+
+</CodeGroup>
+
+---
+
+## How the engine works
+
+<Steps>
+  <Step title="Load available products">
+    The service fetches up to 25 active, in-stock products sorted by name. Only products with `active = true`, `outOfStock = false`, and `stockQuantity > 0` are considered.
+  </Step>
+  <Step title="Call DeepSeek (if configured)">
+    If `DEEPSEEK_API_KEY` is set and `deepseek.enabled` is `true`, the service sends the product catalog and the user's preferences to the DeepSeek API (`deepseek-chat` model by default). The model returns up to 2 combos with a maximum of 3 products each, using only IDs present in the catalog.
+  </Step>
+  <Step title="Fall back to rule-based engine">
+    If the API key is missing, `deepseek.enabled` is `false`, or the model call fails for any reason, the service falls back to a rule-based engine that selects the cheapest products that fit within `presupuestoMax` (if provided).
+  </Step>
+  <Step title="Return response">
+    The response always contains the same shape regardless of which engine was used. Check the `origen` field to determine whether DeepSeek or the fallback engine produced the result.
+  </Step>
+</Steps>
+
+<Note>
+The fallback engine ignores `objetivo`, `restriccion`, and `momentoDia`. It only uses `presupuestoMax` to filter candidates, then picks the least expensive products. To get preference-aware suggestions, configure a valid `DEEPSEEK_API_KEY`.
+</Note>
